@@ -73,6 +73,12 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Fixed
 
+- `mmt-plugin-agent` (#163): an `ollama:` model's profile gets
+  `max_input_tokens` = `num_ctx` (`MMT_PLUGIN_AGENT_NUM_CTX`, 65536 by
+  default), so deepagents summarizes the history before it outgrows the
+  context. Without it, deepagents waited for 170000 tokens and Ollama
+  dropped the start of the conversation first ("No user query found in
+  messages").
 - `mmt-plugin-agent` (#162): the result's loop and evaluation fail closed.
   Trusted evidence comes only from executions the backend controls: a
   shell command in the strict form (`[timeout N] mmt-plugin ARGS...` or

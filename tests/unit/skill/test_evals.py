@@ -85,6 +85,21 @@ def test_the_case_passes_without_an_sdk(case_dir: Path, tmp_path: Path) -> None:
     assert set(commands) <= {"validate", "generate"}
 
 
+def test_a_read_only_seed_is_copied_writable(tmp_path: Path) -> None:
+    """The agent image's skills are root-owned and read-only; an update's
+    project copied from them must still take ``generate``'s output (#163)."""
+    case_dir = copy_case(tmp_path, "telem-update", lambda case: None)
+    for path in (case_dir, *case_dir.rglob("*")):
+        path.chmod(path.stat().st_mode & ~0o222)
+    try:
+        result = run(case_dir, tmp_path)
+    finally:
+        for path in (case_dir, *case_dir.rglob("*")):
+            path.chmod(path.stat().st_mode | 0o200)
+    assert result.problems == []
+    assert result.ok
+
+
 def test_the_cases_cover_every_entry_point() -> None:
     entries = {run_evals.load_case(d)["entry"] for d in CASES}
     assert entries == {"spec", "pcap", "pdl", "update"}

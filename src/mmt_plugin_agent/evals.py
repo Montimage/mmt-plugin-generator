@@ -244,7 +244,7 @@ class _Case:
 
     def seed(self) -> bool:
         """An update's project, copied and green before the agent starts."""
-        shutil.copytree(self.case_dir / self.case["project"], self.project, symlinks=True)
+        self.rev.copy_seed(self.case_dir / self.case["project"], self.project)
         self.runner.seed = self.rev.snapshot(self.project)
         self._pin(self.runner.seed.get("plugin.yaml", ""))
         ok: bool = self.runner.baseline(self.loop)

@@ -53,7 +53,9 @@ def resolve_model(model: str | BaseChatModel | None) -> BaseChatModel:
     """A chat model from ``model``: a chat model as it is, else
     ``init_chat_model(provider:model)`` (``anthropic:...``, ``openai:...``
     with ``OPENAI_BASE_URL`` for vLLM, ``ollama:...`` with ``num_ctx`` from
-    ``MMT_PLUGIN_AGENT_NUM_CTX``, 65536 by default)."""
+    ``MMT_PLUGIN_AGENT_NUM_CTX``, 65536 by default, also its profile's
+    ``max_input_tokens``, so the history is summarized before it outgrows
+    ``num_ctx``)."""
     from langchain.chat_models import init_chat_model
     from langchain_core.language_models import BaseChatModel
 
@@ -76,11 +78,12 @@ def resolve_model(model: str | BaseChatModel | None) -> BaseChatModel:
             "write the model as PROVIDER:MODEL, e.g. anthropic:<model> or ollama:<model>",
         )
     kwargs: dict[str, Any] = {}
+    num_ctx: int | None = None
     if spec.split(":", 1)[0].strip().lower() == "ollama":
-        kwargs["num_ctx"] = _num_ctx()
+        num_ctx = _num_ctx()
+        kwargs["num_ctx"] = num_ctx
     try:
         chat: BaseChatModel = init_chat_model(spec, **kwargs)
-        return chat
     except (ValueError, ImportError) as exc:
         raise AgentError(
             ExitCode.USAGE,
@@ -88,3 +91,9 @@ def resolve_model(model: str | BaseChatModel | None) -> BaseChatModel:
             f"cannot use the model {spec!r}: {exc}",
             "use a provider the agent extra installs: anthropic, openai or ollama",
         ) from exc
+    if num_ctx is not None:
+        # deepagents summarizes the history at 85% of the profile's
+        # max_input_tokens; a model without one waits for 170000 tokens, far
+        # past num_ctx, and Ollama drops the start of the conversation first.
+        chat.profile = {**(chat.profile or {}), "max_input_tokens": num_ctx}
+    return chat

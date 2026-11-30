@@ -602,6 +602,16 @@ def apply_edits(edits: Iterable[Mapping[str, Any]], case_dir: Path, project: Pat
                 path.write_text(text, "utf-8")
 
 
+def copy_seed(source: Path, target: Path) -> None:
+    """Copy an update case's seed project to ``target``, writable by its
+    owner: a read-only skills directory (the agent image's, root-owned) would
+    otherwise give a project that ``generate`` cannot write into."""
+    shutil.copytree(source, target, symlinks=True)
+    for path in (target, *target.rglob("*")):
+        if not path.is_symlink():
+            path.chmod(path.stat().st_mode | 0o200)
+
+
 def snapshot(project: Path) -> dict[str, str]:
     """The project's text files, by path, outside what the tool writes."""
     out: dict[str, str] = {}
@@ -912,7 +922,7 @@ class Runner:
         update = self.case["entry"] == "update"
         if update:
             # An existing project: its own pin is the profile (SKILL.md).
-            shutil.copytree(self.case_dir / self.case["project"], self.project, symlinks=True)
+            copy_seed(self.case_dir / self.case["project"], self.project)
             self.seed = snapshot(self.project)
             pin = _PROFILE.search(self.seed.get("plugin.yaml", ""))
             if pin is None:

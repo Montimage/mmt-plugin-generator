@@ -103,7 +103,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
 ## Get mmt-dpi
 
 `generate` and `validate --no-sdk` need no SDK: the generator knows each
-supported mmt-dpi version from a bundled *SDK profile* (only 1.10.2 so far).
+supported mmt-dpi version from a bundled *SDK profile* (1.10.2 and 1.11.0).
 `build`, `test`, `install` and `doctor` need mmt-dpi 1.10.2 or later
 installed: its headers, `libmmt_core` and its plugins (`libmmt_tcpip.so`).
 
@@ -451,8 +451,8 @@ test, is `model.bad-packet-test`, exit 3. A session test's
 a layer above a plugin it classified under TCP or UDP (#96), so a parent
 plugin above TCP or UDP cannot be tested this way; one above Ethernet can.
 mmt-dpi 1.11.0 does, for a parent with `process_claimed_layer`
-([`docs/plugin-yaml.md`](plugin-yaml.md#a-parent-of-other-plugins)), and #96
-checks `through` tests for such a parent.
+([`docs/plugin-yaml.md`](plugin-yaml.md#a-parent-of-other-plugins)), but
+`through` tests for such a parent are not supported yet (tracked in #96).
 
 ### Session tests
 

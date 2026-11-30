@@ -588,6 +588,10 @@ class _Analyser:
             if encoding is None
             else _BYTE_ORDERS.get(encoding, ByteOrder.UNSPECIFIED),
             span=p.span,
+            process_claimed_layer=bool(p.process_claimed_layer and p.process_claimed_layer.value),
+            process_claimed_layer_span=None
+            if p.process_claimed_layer is None
+            else p.process_claimed_layer.span,
         )
 
     def _check_alias(self, name: pdl.Name, what: str) -> None:

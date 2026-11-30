@@ -61,10 +61,10 @@ def test_the_detected_sdk_comes_fourth() -> None:
 
 def test_no_sdk_and_no_pin_takes_the_newest_with_a_warning() -> None:
     choice = resolve_profile(None, {}, None, None)
-    _assert_choice(choice, "1.10.2", ProfileSource.DEFAULT)
+    _assert_choice(choice, "1.11.0", ProfileSource.DEFAULT)
     (warning,) = choice.diagnostics
     assert (warning.severity, warning.code) == (Severity.WARNING, "sdk.profile-default")
-    assert "newest bundled profile, 1.10.2" in warning.message
+    assert "newest bundled profile, 1.11.0" in warning.message
     assert warning.hint and "--sdk-profile" in warning.hint and "--sdk" in warning.hint
 
 
@@ -101,22 +101,26 @@ def test_an_equal_version_spelling_is_the_same_profile() -> None:
 
 
 @pytest.mark.parametrize(
-    ("detected", "why"),
+    ("detected", "why", "nearest"),
     [
-        ("1.11.0", "no profile is bundled for mmt-dpi 1.11.0"),
-        ("1.9.4", "no profile is bundled for mmt-dpi 1.9.4"),
-        ("1.10.2-rc1", "no profile is bundled for mmt-dpi 1.10.2-rc1"),
-        ("devel", "no profile is bundled for mmt-dpi devel"),
-        (None, "the version of the SDK at /tmp/sdk is unknown"),
+        ("1.10.5", "no profile is bundled for mmt-dpi 1.10.5", "1.10.2"),
+        ("1.11.0-rc1", "no profile is bundled for mmt-dpi 1.11.0-rc1", "1.10.2"),
+        ("1.12.0", "no profile is bundled for mmt-dpi 1.12.0", "1.11.0"),
+        ("1.9.4", "no profile is bundled for mmt-dpi 1.9.4", "1.10.2"),
+        ("1.10.2-rc1", "no profile is bundled for mmt-dpi 1.10.2-rc1", "1.10.2"),
+        ("devel", "no profile is bundled for mmt-dpi devel", "1.11.0"),
+        (None, "the version of the SDK at /tmp/sdk is unknown", "1.11.0"),
     ],
 )
-def test_an_unknown_sdk_version_falls_back_with_a_warning(detected: str | None, why: str) -> None:
+def test_an_unknown_sdk_version_falls_back_with_a_warning(
+    detected: str | None, why: str, nearest: str
+) -> None:
     choice = resolve_profile(None, {}, None, _sdk(detected))
-    _assert_choice(choice, "1.10.2", ProfileSource.SDK)
+    _assert_choice(choice, nearest, ProfileSource.SDK)
     (warning,) = choice.diagnostics
     assert (warning.severity, warning.code) == (Severity.WARNING, "sdk.profile-fallback")
     assert warning.message.startswith(why)
-    assert warning.message.endswith("using the nearest bundled profile, 1.10.2")
+    assert warning.message.endswith(f"using the nearest bundled profile, {nearest}")
     assert warning.hint and ENV_PROFILE in warning.hint
 
 
@@ -190,7 +194,7 @@ def test_sdk_context(validate_envelope: Callable[[Any], None]) -> None:
     assert sdk_context(None, resolve_profile(None, {}, None, None)) == {
         "prefix": None,
         "version": None,
-        "profile": "1.10.2",
+        "profile": "1.11.0",
         "source": None,
         "profile_source": "default",
     }

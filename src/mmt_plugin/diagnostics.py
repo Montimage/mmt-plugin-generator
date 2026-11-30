@@ -135,6 +135,8 @@ CODES: Mapping[str, str] = MappingProxyType(
         "a data_len known only per packet",
         "model.type-size": "an attribute's type has no size in the SDK (mmt-dpi registers it "
         "only with data_len 0), or its constant data_len is above the type's SDK size",
+        "model.sdk-feature": "the model asks for an SDK call that the SDK profile does not have "
+        "(process_claimed_layer before mmt-dpi 1.11.0, #167)",
         "model.default-byte-order": "warning: the model has no byte order (no encoding, ASCII "
         "or UNICODE); multi-byte integers are read in network byte order",
         "model.classifynext-without-encapsulation": "warning: a classifynext block with "

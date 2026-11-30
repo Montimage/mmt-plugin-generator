@@ -210,6 +210,9 @@ class Protocol:
     encoding: Encoding | None
     byte_order: ByteOrder
     span: Span
+    #: plugin.yaml's ``process_claimed_layer`` (#167), and where it is set.
+    process_claimed_layer: bool = False
+    process_claimed_layer_span: Span | None = None
 
 
 @dataclass(frozen=True)

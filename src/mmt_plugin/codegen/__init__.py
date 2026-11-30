@@ -70,6 +70,7 @@ DIAGNOSTIC_CODES = (
     "model.variable-length",
     "model.missing-length",
     "model.type-size",
+    "model.sdk-feature",
     "model.out-of-range",
     "model.default-byte-order",
     "model.classifynext-without-encapsulation",

@@ -147,6 +147,8 @@ class _Writer:
                 out[key] = flag.value
         if p.encoding is not None:
             out["encoding"] = p.encoding.spelling
+        if p.process_claimed_layer is not None:
+            out["process_claimed_layer"] = p.process_claimed_layer.value
         return out
 
     def parent(self, p: pdl.Parent) -> dict[str, Any]:

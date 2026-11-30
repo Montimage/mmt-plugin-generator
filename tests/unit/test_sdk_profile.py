@@ -30,9 +30,17 @@ from mmt_plugin.sdk.profile import (
 
 BUNDLED = resources.files("mmt_plugin").joinpath("sdk/profiles/1.10.2.json")
 
+#: What mmt-dpi 1.11.0 added that generated code uses (#167): its headers
+#: differ from 1.10.2's only there, in comments and in HTTP/2 macros.
+ADDED_IN_1_11_0 = (
+    "register_classification_function_with_parent_protocol_deferred",
+    "mmt_protocol_set_process_claimed_layer",
+)
 
-def _raw() -> dict[str, Any]:
-    data: dict[str, Any] = json.loads(BUNDLED.read_text(encoding="utf-8"))
+
+def _raw(version: str = "1.10.2") -> dict[str, Any]:
+    path = resources.files("mmt_plugin").joinpath(f"sdk/profiles/{version}.json")
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return data
 
 
@@ -44,15 +52,33 @@ def profile() -> Profile:
 
 
 def test_the_bundled_profiles() -> None:
-    assert bundled_versions() == ["1.10.2"]
+    assert bundled_versions() == ["1.10.2", "1.11.0"]
     assert get_bundled("1.10.3") is None
 
 
-def test_the_bundled_profile_follows_its_schema() -> None:
+@pytest.mark.parametrize("version", ["1.10.2", "1.11.0"])
+def test_the_bundled_profile_follows_its_schema(version: str) -> None:
     schema = load_schema()
     Draft202012Validator.check_schema(schema)
-    Draft202012Validator(schema).validate(_raw())
-    assert _raw()["schema_version"] == SCHEMA_VERSION
+    Draft202012Validator(schema).validate(_raw(version))
+    assert _raw(version)["schema_version"] == SCHEMA_VERSION
+    assert _raw(version)["profile"] == version
+
+
+def test_the_1_11_0_profile_is_1_10_2_and_its_two_functions() -> None:
+    old, new = _raw("1.10.2"), _raw("1.11.0")
+    added = [f for f in new["registrations"] if f["name"] in ADDED_IN_1_11_0]
+    assert [f["name"] for f in added] == list(ADDED_IN_1_11_0)
+    new["registrations"] = [f for f in new["registrations"] if f not in added]
+    assert new.pop("$comment") == old.pop("$comment").replace("1.10.2", "1.11.0")
+    new["profile"] = old["profile"]
+    assert new == old
+    old_profile, new_profile = get_bundled("1.10.2"), get_bundled("1.11.0")
+    assert old_profile is not None and new_profile is not None
+    for name in ADDED_IN_1_11_0:
+        with pytest.raises(KeyError):
+            old_profile.function(name)
+        assert new_profile.function(name).header == "plugin_defs.h"
 
 
 def test_what_the_generator_needs(profile: Profile) -> None:

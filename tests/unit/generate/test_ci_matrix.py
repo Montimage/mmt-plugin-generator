@@ -38,6 +38,16 @@ def test_the_matrix_covers_the_oldest_and_newest_supported_mmt_dpi() -> None:
     assert {t[1:] for t in tags} <= set(versions), tags
 
 
+def test_every_bundled_profile_is_checked_against_its_headers() -> None:
+    # #167: the sdk-profile job runs headercheck and the run-time registry
+    # check per mmt-dpi, one per bundled profile, each with its own package.
+    job = _job("sdk-profile")
+    tags = re.findall(r"^          - tag: (v[0-9.]+)$", job, re.MULTILINE)
+    assert sorted(t[1:] for t in tags) == sorted(bundled_versions()), tags
+    assert "MMT_DPI_TAG: ${{ matrix.mmt_dpi.tag }}" in job
+    assert "MMT_DPI_SHA256SUMS_SHA256: ${{ matrix.mmt_dpi.sums_sha256 }}" in job
+
+
 def test_the_matrix_covers_gcc_and_clang() -> None:
     cc = re.search(r"^        cc: \[(.*)\]$", _job(), re.MULTILINE)
     assert cc is not None

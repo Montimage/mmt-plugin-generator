@@ -308,7 +308,7 @@ def test_without_an_sdk_validate_exits_4(run: Run, reader: Reader) -> None:
     assert s["sdk-profile"] == "fail"
     assert s["schema"] == s["semantics"] == "pass"
     assert s["id-free"] == s["name-free"] == "skip"
-    assert detail(doc, "id-free").startswith("no SDK: 990 not in SDK 1.10.2")
+    assert detail(doc, "id-free").startswith("no SDK: 990 not in SDK 1.11.0")
     # The profile's "no SDK" warning is not added to the SDK error.
     assert "sdk.profile-default" not in codes(doc)
     assert reader.calls == []
@@ -508,11 +508,13 @@ def test_parents_check_with_named_projects() -> None:
     assert bad.error is not None and bad.error.hint is not None and "plugins" in bad.error.hint
 
 
-def plugin_yaml(label: str, *parents: str, plugins: Sequence[str] = ()) -> str:
+def plugin_yaml(
+    label: str, *parents: str, plugins: Sequence[str] = (), profile: str = "1.10.2"
+) -> str:
     """A plugin.yaml model, with ``parents`` (no classify) and ``plugins``."""
     text = (
         f"schema: 1\nprotocol:\n  label: {label}\n  id: 960\n  encoding: network\n"
-        "sdk:\n  profile: '1.10.2'\n"
+        f"sdk:\n  profile: '{profile}'\n"
         "attributes:\n  - name: kind\n    type: MMT_U8_DATA\n    offset: 0\n"
     )
     if parents:
@@ -522,9 +524,16 @@ def plugin_yaml(label: str, *parents: str, plugins: Sequence[str] = ()) -> str:
     return text
 
 
-def write_project(directory: Path, label: str, *parents: str, plugins: Sequence[str] = ()) -> Path:
+def write_project(
+    directory: Path,
+    label: str,
+    *parents: str,
+    plugins: Sequence[str] = (),
+    profile: str = "1.10.2",
+) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "plugin.yaml").write_text(plugin_yaml(label, *parents, plugins=plugins))
+    text = plugin_yaml(label, *parents, plugins=plugins, profile=profile)
+    (directory / "plugin.yaml").write_text(text)
     return directory
 
 
@@ -722,6 +731,42 @@ def test_a_child_that_loads_before_its_plugin_parent_fails_load_order(
         )
         assert "mmtp_websocket_example.so" in d["hint"]
         assert d["location"]["line"] == 3
+
+
+def test_with_the_deferred_registration_a_child_before_its_parent_is_a_warning(
+    run: Run, project: Path, sdk_prefix: Path
+) -> None:
+    # #167: on profile 1.11.0 the child can attach with
+    # register_classification_function_with_parent_protocol_deferred(), so
+    # the order of the files no longer decides; validate cannot see the hook.
+    write_project(project / "websocket", "websocket_example", "tcp", profile="1.11.0")
+    write_project(
+        project, "ocpp_example", "websocket_example", plugins=["websocket"], profile="1.11.0"
+    )
+    for args in (("--no-sdk",), ("--sdk", str(sdk_prefix))):
+        code, doc = run(*args)
+        assert code == 0, doc["error"]
+        assert statuses(doc)["load-order"] == "warn"
+        assert detail(doc, "load-order") == (
+            "mmtp_ocpp_example.so sorts before mmtp_websocket_example.so (C) (attach with"
+            " register_classification_function_with_parent_protocol_deferred())"
+        )
+        (d,) = [d for d in doc["diagnostics"] if d["code"] == "model.load-order"]
+        assert d["severity"] == "warning"
+        assert d["message"].endswith(
+            "would not be registered yet, unless it attaches with"
+            " register_classification_function_with_parent_protocol_deferred()"
+        )
+        assert d["hint"].startswith(
+            "attach under it in ocpp_example_hook_register_parents with"
+            " register_classification_function_with_parent_protocol_deferred()"
+        )
+        assert d["location"]["line"] == 3
+    # A child that sorts after its parent passes, as on 1.10.2.
+    write_project(project, "ws_ocpp", "websocket_example", plugins=["websocket"], profile="1.11.0")
+    code, doc = run("--no-sdk")
+    assert code == 0
+    assert statuses(doc)["load-order"] == "pass"
 
 
 def test_load_order_against_a_named_plugin_file(run: Run, project: Path, tmp_path: Path) -> None:

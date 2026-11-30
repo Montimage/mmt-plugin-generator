@@ -145,6 +145,7 @@ takes the row's unattended default instead; it never passes `--force`.
 | `model.integer-length` | An integer's `length` must be 1 to 8 bytes and fit its type: fix the type or the length. |
 | `model.variable-length` | A per-packet length needs a byte type: use `MMT_BINARY_DATA`, `MMT_BINARY_VAR_DATA` or `MMT_STRING_DATA`. |
 | `model.type-size` | The SDK registers this type only with length 0, or the length is too long: use another type. |
+| `model.sdk-feature` | The model asks for an SDK call its profile lacks (`process_claimed_layer` needs 1.11.0): pin a newer `sdk.profile` only if the user's SDK has it, else drop the key and report. |
 | `model.default-byte-order` | Warning: set `protocol.encoding` (`network` for big-endian). |
 | `model.classifynext-without-encapsulation` | Warning: set `protocol.encapsulation: true` when `classify_next` is meant. |
 | `model.classify-port` | `port`, `sport` and `dport` classify only under `protocol: tcp`: under another parent, give `match` and `offset` from the start of the parent. |

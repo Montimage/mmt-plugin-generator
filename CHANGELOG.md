@@ -9,6 +9,17 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- SDK profile 1.11.0 (#167): mmt-dpi v1.11.0's headers, checked in CI with
+  gcc and clang and against its run-time registry; the generated-code
+  matrix runs v1.10.2 (oldest) and v1.11.0 (newest). With no SDK and no
+  pin, the newest profile is now 1.11.0 (`sdk.profile-default`).
+- `plugin.yaml` key `protocol.process_claimed_layer` (#167): the generated
+  init calls `mmt_protocol_set_process_claimed_layer()`, so the plugins
+  attached under this protocol are tried from the first packet of a TCP or
+  UDP session, not after its first 40. It needs SDK profile 1.11.0; on an
+  older one `generate` fails with the new code `model.sdk-feature`
+  (exit 3). A model without the key generates the same C as before.
+
 - `mmt-plugin-agent` (#161, `docs/agent-api.md`): a LangGraph agent
   (deepagents) that runs the mmt-plugin-generator skill headless, with any
   LangChain chat model (`anthropic:`, `openai:` with `OPENAI_BASE_URL` for
@@ -46,6 +57,11 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Changed
 
+- `mmt-plugin validate`'s `load-order` (#167): with a profile that has
+  `register_classification_function_with_parent_protocol_deferred()`
+  (1.11.0), a named plugin whose file sorts after this one is a warning,
+  not a failure, its hint the deferred call: attached with it, the order of
+  the plugin files does not matter. On 1.10.2 it still fails.
 - `mmt-plugin validate` reads `plugins` too (#146). `parents-exist`
   accepts a parent that is the label of a named project (or of a project
   one of them names), without an installed copy and with `--no-sdk`; a bad

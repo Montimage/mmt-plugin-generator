@@ -66,7 +66,7 @@ classify_next:
 | Key | Required | Meaning |
 |---|---|---|
 | `schema` | yes | `1`, the format's version. A reader refuses another one. |
-| `protocol` | yes | `label` (a C identifier: the plugin is `mmtp_<label>.so`, and its registered name is the label upper-cased, `DEMO`, the name mmt-security rules use, `DEMO.kind`, never `demo.kind`), `id` (a positive integer), and the optional flags `context`, `session_context`, `session`, `encapsulation` (`false` by default) and `encoding` (`network`, `host` or its alias `little`, `ASCII`, `UNICODE`): PDL v1's Properties block. |
+| `protocol` | yes | `label` (a C identifier: the plugin is `mmtp_<label>.so`, and its registered name is the label upper-cased, `DEMO`, the name mmt-security rules use, `DEMO.kind`, never `demo.kind`), `id` (a positive integer), and the optional flags `context`, `session_context`, `session`, `encapsulation` (`false` by default) and `encoding` (`network`, `host` or its alias `little`, `ASCII`, `UNICODE`): PDL v1's Properties block. plugin.yaml adds `process_claimed_layer` (`false` by default; [A parent of other plugins](#a-parent-of-other-plugins)). |
 | `sdk.profile` | no | The SDK profile to generate for, below `--sdk-profile` and `MMT_PLUGIN_SDK_PROFILE` (`docs/design/cli.md`, section 9). Quote it: `"1.10.2"`. |
 | `offsets` | no | `absolute` (the default) or `running`, below. |
 | `defines` | no | Named numbers, in order: a number, or the name of an earlier define or of an SDK protocol id macro (`PROTO_TCP`). A case value or a `next` may name one; an expression may not (PDL v1). |
@@ -165,7 +165,38 @@ exists (`parents-exist`).
   `<label>_hook_register_parents` (`src/<label>_impl.c`), which the
   generated init calls after attaching the others. A parent that is
   another plugin's protocol must be registered first: name that plugin
-  under `plugins` (below).
+  under `plugins` (below). With SDK profile 1.11.0 or newer, attach with
+  `register_classification_function_with_parent_protocol_deferred(parent,
+  child, classifier, weight)` instead of
+  `register_classification_function_with_parent_protocol()`: during the
+  plugin load it waits for the parent's registration, so the order of the
+  plugin files no longer matters, and `init_extraction()` fails, naming
+  both protocols, when the parent never registers.
+
+### A parent of other plugins
+
+`protocol.process_claimed_layer: true` (SDK profile 1.11.0 or newer) is
+for a protocol that other plugins attach under, above TCP or UDP. While
+mmt-dpi has not identified a session itself, TCP and UDP do not process a
+layer that a plugin's classifier claimed, so the classifiers attached
+under it are not tried during the session's first 40 packets (its
+handshake, and all of a short session). With the flag, the generated init
+calls `mmt_protocol_set_process_claimed_layer(protocol_struct, true)`:
+the layer is processed from the packet that claims it, its children
+included. During those 40 packets its own classifier still runs on each
+packet, and its layer's hooks (session data analysis, attribute
+extraction) run on it too, so parse a packet in one of them, not both.
+The flag goes on the parent; the child attaches with the deferred call
+above. On an older profile it is `model.sdk-feature`, exit 3.
+
+```yaml
+protocol:
+  label: websocket_example
+  id: 992
+  process_claimed_layer: true   # OCPP attaches under it
+sdk:
+  profile: "1.11.0"
+```
 
 ### Plugins
 
@@ -205,6 +236,9 @@ a `.so` entry proves no parent. And since mmt-dpi loads the plugins of a
 directory in file name order, `mmtp_<label>.so` must sort after the file
 of every named plugin (`load-order`, `model.load-order`): a child labelled
 `ocpp_example` loads before its parent `websocket_example` and fails.
+With SDK profile 1.11.0 or newer it is a warning instead: a child that
+attaches with the deferred call (above) loads in any order, and
+`validate` cannot see which call your hook makes.
 
 ## The YAML subset
 

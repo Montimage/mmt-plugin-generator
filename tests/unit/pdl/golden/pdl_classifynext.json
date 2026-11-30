@@ -30,7 +30,8 @@
         "spelling": "network",
         "span": "6:15-6:22"
       },
-      "span": "2:2-7:3"
+      "span": "2:2-7:3",
+      "process_claimed_layer": null
     },
     "attributes": {
       "node": "Attributes",

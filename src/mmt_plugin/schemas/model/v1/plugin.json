@@ -106,6 +106,7 @@
         "session_context": {"type": "boolean", "default": false, "description": "Generate the session data hooks."},
         "session": {"type": "boolean", "default": false, "description": "Generate the sessionizer hooks."},
         "encapsulation": {"type": "boolean", "default": false, "description": "The protocol carries another one (classify_next, or the classify_next hook)."},
+        "process_claimed_layer": {"type": "boolean", "default": false, "description": "TCP and UDP process this protocol's layer from the packet its classifier claims it on, so the protocols attached under it (another plugin's classifier) are tried from the first packet, not after the session's first 40 (mmt_protocol_set_process_claimed_layer). During those 40 packets its own classifier and its layer's hooks both run on each packet, so parse a packet in one of them. Needs SDK profile 1.11.0 or newer."},
         "encoding": {
           "enum": ["network", "host", "little", "ASCII", "UNICODE"],
           "description": "How integers are read: network is big-endian, host (alias little) little-endian. ASCII, UNICODE or no encoding: no byte order (a warning)."

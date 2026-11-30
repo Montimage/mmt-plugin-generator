@@ -327,6 +327,24 @@ def test_a_model_without_plugins_dumps_none() -> None:
     assert "plugins" not in dumps(model)
 
 
+def test_process_claimed_layer_loads_with_its_place_and_round_trips() -> None:
+    # #167: plugin.yaml only, in protocol; false is kept as written.
+    body = "attributes:\n  - name: a\n    type: MMT_U8_DATA\n    offset: 0\n"
+    text = HEAD + "  process_claimed_layer: true\n" + body
+    flag = load(text, filename="plugin.yaml").model.properties.process_claimed_layer
+    assert flag is not None and flag.value is True
+    assert (flag.span.line, flag.span.column) == (6, 26)
+    analysed = _analyse(text)
+    assert analysed.protocol.process_claimed_layer is True
+    assert analysed.protocol.process_claimed_layer_span == flag.span
+    dumped = dumps(load(text, filename="plugin.yaml").model)
+    assert "  encoding: network\n  process_claimed_layer: true\n" in dumped
+    off = load(HEAD + "  process_claimed_layer: false\n" + body, filename="plugin.yaml").model
+    assert "process_claimed_layer: false" in dumps(off)
+    assert _analyse(HEAD + body).protocol.process_claimed_layer is False
+    assert "process_claimed_layer" not in dumps(load(HEAD + body, filename="plugin.yaml").model)
+
+
 def test_the_profile_pin() -> None:
     assert profile_pin(HEAD + "sdk:\n  profile: '1.10.2'\n") == "1.10.2"
     assert profile_pin(HEAD) is None

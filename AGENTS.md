@@ -147,8 +147,16 @@ protocol model. A Python rewrite is planned in
   `tests/unit/pdl/`, with golden model dumps in `tests/unit/pdl/golden/`
   (regenerate with `MMT_UPDATE_GOLDEN=1 uv run pytest tests/unit/pdl`).
 - `src/mmt_plugin/sdk/`: the SDK profiles (T1.4), one JSON file per mmt-dpi
-  version in `sdk/profiles/` (only 1.10.2 so far; schema in
+  version in `sdk/profiles/` (1.10.2 and 1.11.0; schema in
   `schemas/sdk/v1/profile.json`), SDK prefix detection and profile choice.
+  1.11.0 (#167) is 1.10.2 plus mmt-dpi 1.11.0's two plugin calls,
+  `mmt_protocol_set_process_claimed_layer` (plugin.yaml's
+  `protocol.process_claimed_layer`, a call in the generated init; on an
+  older profile `model.sdk-feature`, exit 3) and
+  `register_classification_function_with_parent_protocol_deferred` (a
+  child attaches under a parent plugin that loads after it);
+  `tests/unit/test_sdk_profile.py` pins that difference. The examples and
+  `ocip-plugin/project` stay pinned to 1.10.2.
   Each `data_type` constant records its `size`, what mmt-dpi's
   `get_data_size_by_data_type()` returns: an attribute registers only with a
   `data_len` up to it, or 0 for a size of 0, so `generate` rejects a type of
@@ -213,7 +221,8 @@ protocol model. A Python rewrite is planned in
   that is a named project's label exists (`parents-exist`, no installed
   copy needed, `--no-sdk` too; a bad entry fails it with
   `model.bad-plugin`), and `load-order` also requires `mmtp_<label>.so` to
-  sort after every named plugin's file (`model.load-order`).
+  sort after every named plugin's file (`model.load-order`; with a profile
+  that has the deferred registration, 1.11.0, a warning, #167).
   Without an SDK it exits 4 unless `--no-sdk`. `commands/modelio.py` reads
   `MODEL` (PDL v1 or `plugin.yaml`) for every command that takes one.
   Tests in `tests/unit/test_validate.py`
@@ -440,7 +449,11 @@ protocol model. A Python rewrite is planned in
   `tests/unit/run/`: `test_runner.py` and `test_command.py` (a fake runner,
   `fakes.py`, with build's fakes) and `test_sdk.py` (a real runner against
   a real SDK, including its memory on a small and a large capture; needs
-  `MMT_GOLDEN_SDK`).
+  `MMT_GOLDEN_SDK`) and `test_sdk_children.py` (#167, an SDK with profile
+  1.11.0, else it skips: a child plugin whose file sorts before its parent's
+  loads with the deferred registration and not without it, and is
+  classified on a 9-packet flow only under a parent with
+  `process_claimed_layer`).
 - `skills/mmt-plugin-generator/` (T4.2; `skills/mmt-plugin-author/` before
   it was renamed): the agent skill that writes a plugin
   from a protocol spec, a capture or a legacy PDL v1 model, or updates an
@@ -558,11 +571,12 @@ protocol model. A Python rewrite is planned in
   the only job that runs `check_ndn_plugin.sh`), the Python
   checks below (Python 3.10, 3.12 and 3.14; the 3.12 job installs zsh and
   fish and sets `MMT_REQUIRE_SHELLS=1`, so their completion tests fail
-  instead of skipping), the SDK profile header check (amd64 and arm64; it
+  instead of skipping), the SDK profile header check (per bundled profile's
+  mmt-dpi, amd64 and arm64; it
   also runs `test_sdk_registry.py::test_the_real_registry_is_the_profile`,
   the profile's ids against the run-time registry, and requires it to
   pass), and the generated code matrix: `test_compile.py` per mmt-dpi (the oldest and
-  newest with a bundled profile, both v1.10.2 for now), per compiler (gcc,
+  newest with a bundled profile, v1.10.2 and v1.11.0), per compiler (gcc,
   clang) and per arch (amd64, arm64), then `tests/unit/build/test_sdk.py`
   (`build` on every corpus model), `tests/unit/packettest/test_sdk.py`
   (`test` on every corpus model), `tests/unit/examples/test_sdk.py`
@@ -573,6 +587,7 @@ protocol model. A Python rewrite is planned in
   by its generated parent code), `tests/unit/scaffold/test_sdk.py`
   (`scaffold` on sample pcaps, then `test` on the proposal),
   `tests/unit/run/test_sdk.py` (`run` over captures the test writes),
+  `tests/unit/run/test_sdk_children.py` (required to pass on v1.11.0),
   `tests/unit/skill/test_sdk.py` (the mmt-plugin-generator evals, green),
   the scaffold and skill ones with the real tshark: every leg of this job
   installs the distribution's tshark (step "Install tshark", #128) and

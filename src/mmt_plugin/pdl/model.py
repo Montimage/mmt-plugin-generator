@@ -371,7 +371,8 @@ class EncodingValue:
 
 @dataclass(frozen=True)
 class Properties:
-    """The ``Properties`` block (G:178-255). Omitted keys are ``None``."""
+    """The ``Properties`` block (G:178-255). Omitted keys are ``None``.
+    ``process_claimed_layer`` is plugin.yaml's (see the module docstring)."""
 
     label: Name
     id: IntLiteral
@@ -381,6 +382,8 @@ class Properties:
     encapsulation: Flag | None
     encoding: EncodingValue | None
     span: Span
+    #: plugin.yaml only (#167); a PDL v1 file has none.
+    process_claimed_layer: Flag | None = None
 
 
 # --- Attributes --------------------------------------------------------------

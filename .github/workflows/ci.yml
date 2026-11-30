@@ -294,7 +294,7 @@ jobs:
         run: make test-container MMT_DPI_TAG="$MMT_DPI_TAG"
 
   sdk-profile:
-    name: SDK profile vs mmt-dpi headers (ubuntu-24.04, ${{ matrix.arch }})
+    name: SDK profile vs mmt-dpi ${{ matrix.mmt_dpi.tag }} headers (ubuntu-24.04, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     permissions:
@@ -302,7 +302,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Every mmt-dpi with a bundled SDK profile (src/mmt_plugin/sdk/profiles/),
+        # each checked against its own headers; tests/unit/generate/
+        # test_ci_matrix.py keeps this list in step with the profiles.
+        # sums_sha256 is the sha256 of the tag's SHA256SUMS, empty for the tag
+        # tests/fetch_mmt_dpi_package.sh pins.
+        mmt_dpi:
+          - tag: v1.10.2
+            sums_sha256: ''
+          - tag: v1.11.0
+            sums_sha256: ca4c55c8cdc872b7bf4ee98eda68a893ab6ef9a4562c33e9ed10dd8fc3f1ab76
         # Both arches: the struct layout checks are per target ABI.
+        arch: [amd64, arm64]
         include:
           - runner: ubuntu-24.04
             arch: amd64
@@ -325,6 +336,8 @@ jobs:
         # Extracted, not installed: the check reads the headers of a private
         # prefix, the one the package would install as /opt/mmt.
         env:
+          MMT_DPI_TAG: ${{ matrix.mmt_dpi.tag }}
+          MMT_DPI_SHA256SUMS_SHA256: ${{ matrix.mmt_dpi.sums_sha256 }}
           MMT_DPI_DISTRO: ubuntu-24.04
           MMT_DPI_ARCH: ${{ matrix.arch }}
         run: |
@@ -424,13 +437,15 @@ jobs:
       fail-fast: false
       matrix:
         # The oldest and the newest mmt-dpi with a bundled SDK profile
-        # (src/mmt_plugin/sdk/profiles/); both are 1.10.2 until a second
-        # profile lands. tests/unit/generate/test_ci_matrix.py keeps this list
-        # in step with the profiles. sums_sha256 is the sha256 of the tag's
-        # SHA256SUMS, empty for the tag tests/fetch_mmt_dpi_package.sh pins.
+        # (src/mmt_plugin/sdk/profiles/). tests/unit/generate/test_ci_matrix.py
+        # keeps this list in step with the profiles. sums_sha256 is the sha256
+        # of the tag's SHA256SUMS, empty for the tag
+        # tests/fetch_mmt_dpi_package.sh pins.
         mmt_dpi:
           - tag: v1.10.2
             sums_sha256: ''
+          - tag: v1.11.0
+            sums_sha256: ca4c55c8cdc872b7bf4ee98eda68a893ab6ef9a4562c33e9ed10dd8fc3f1ab76
         cc: [gcc, clang]
         arch: [amd64, arm64]
         include:
@@ -622,6 +637,28 @@ jobs:
         run: |
           MMT_GOLDEN_SDK="$SDK_PREFIX" \
             uv run pytest -v -rA -p no:cacheprovider tests/unit/run/test_sdk.py
+      - name: Run a plugin's child plugin with mmt-dpi 1.11.0's calls
+        # tests/unit/run/test_sdk_children.py (#167): a child plugin whose file
+        # sorts before its parent's loads with the deferred registration (and
+        # fails without it), and is classified on a short flow only under a
+        # parent with process_claimed_layer. It skips on an SDK whose profile
+        # lacks the calls (v1.10.2); on any other leg all three must pass.
+        env:
+          MMT_GOLDEN_CC: ${{ matrix.cc }}
+          MMT_REQUIRE_GOLDEN_COMPILE: '1'
+          MMT_DPI_TAG: ${{ matrix.mmt_dpi.tag }}
+        run: |
+          out="$RUNNER_TEMP/children.txt"
+          status=0
+          MMT_GOLDEN_SDK="$SDK_PREFIX" \
+            uv run pytest -v -rA -p no:cacheprovider tests/unit/run/test_sdk_children.py \
+            > "$out" || status=$?
+          cat "$out"
+          [ "$status" -eq 0 ] || exit "$status"
+          if [ "$MMT_DPI_TAG" != v1.10.2 ]; then
+            passed="$(grep -c '^PASSED tests/unit/run/test_sdk_children.py::' "$out" || true)"
+            [ "$passed" -eq 3 ] || { echo "$passed of the 3 children tests passed"; exit 1; }
+          fi
       - name: Run the mmt-plugin-generator skill's evals
         # tests/unit/skill/test_sdk.py: every case of
         # skills/mmt-plugin-generator/evals/ (#27), from a spec, a capture and

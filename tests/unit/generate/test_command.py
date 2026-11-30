@@ -687,6 +687,55 @@ def test_a_plugin_yaml_error_is_exit_3_at_its_node(project: Path, run: Run) -> N
     assert code == 3 and doc["error"]["code"] == "model.yaml-syntax"
 
 
+def _with_claimed_layer(text: str) -> str:
+    """plugin.yaml ``text`` with ``process_claimed_layer: true`` (#167)."""
+    head, sep, rest = text.partition("\nprotocol:\n")
+    assert sep
+    return f"{head}{sep}  process_claimed_layer: true\n{rest}"
+
+
+def test_process_claimed_layer_calls_the_sdk_before_register_protocol(
+    project: Path, run: Run
+) -> None:
+    (project / "plugin.yaml").write_text(_with_claimed_layer(_plugin_yaml("1.11.0")))
+    code, doc = run()
+    assert code == 0, doc["error"]
+    source = (project / "generated" / C).read_text()
+    call = (
+        "    if (!mmt_protocol_set_process_claimed_layer(protocol_struct, true)) {\n"
+        '        mmt_log_error("init_'
+    )
+    assert source.count(call) == 1
+    assert source.index(call) < source.index("    if (!register_protocol(protocol_struct, ")
+    # Without the key, 1.11.0 generates what 1.10.2 does, but for the profile
+    # named in the comments.
+    (project / "plugin.yaml").write_text(_plugin_yaml("1.11.0"))
+    code, doc = run()
+    assert code == 0, doc["error"]
+    for name in (H, C):
+        golden = (GOLDEN / MODEL / name).read_text()
+        assert (project / "generated" / name).read_text() == golden.replace(
+            "(SDK profile 1.10.2)", "(SDK profile 1.11.0)"
+        )
+
+
+def test_process_claimed_layer_needs_a_profile_that_has_it(project: Path, run: Run) -> None:
+    text = _with_claimed_layer(_plugin_yaml("1.10.2"))
+    (project / "plugin.yaml").write_text(text)
+    code, doc = run()
+    assert code == 3 and doc["error"]["code"] == "model.sdk-feature"
+    (d,) = doc["diagnostics"]
+    assert d["code"] == "model.sdk-feature"
+    assert d["message"] == (
+        "process_claimed_layer needs mmt_protocol_set_process_claimed_layer(), which SDK"
+        " profile 1.10.2 does not have (mmt-dpi 1.11.0 added it)"
+    )
+    assert "sdk.profile 1.11.0" in d["hint"]
+    line = text.splitlines().index("  process_claimed_layer: true") + 1
+    assert (d["location"]["file"], d["location"]["line"]) == ("plugin.yaml", line)
+    assert not (project / "generated").exists()
+
+
 def test_an_sdk_id_or_name_conflict_is_exit_3_with_no_output(project: Path, run: Run) -> None:
     (project / "model.pdl").write_text(source_text("tpkt"))
     code, doc = run("model.pdl", "-o", "out", *PROFILE)

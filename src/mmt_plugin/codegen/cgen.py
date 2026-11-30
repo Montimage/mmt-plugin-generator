@@ -1288,7 +1288,28 @@ class _Builder:
                 for role in roles:
                     args[sdk.type(typedef[role])] = by_role[role]
                 out.append(self.call(name, args, f"{name} failed"))
+        if p.process_claimed_layer:
+            out.extend(self.claimed_layer_call(base))
         return tuple(out)
+
+    def claimed_layer_call(self, base: Mapping[str, str]) -> tuple[CCall, ...]:
+        """``process_claimed_layer`` (#167): the call that makes TCP and UDP
+        process the layer this protocol's classifier claims, or
+        ``model.sdk-feature`` on a profile without it (mmt-dpi < 1.11.0)."""
+        p = self.model.protocol
+        name = "mmt_protocol_set_process_claimed_layer"
+        try:
+            self.profile.function(name)
+        except KeyError:
+            self.error(
+                "model.sdk-feature",
+                f"process_claimed_layer needs {name}(), which SDK profile"
+                f" {self.profile.version} does not have (mmt-dpi 1.11.0 added it)",
+                "pin sdk.profile 1.11.0 or newer, or drop process_claimed_layer",
+                p.process_claimed_layer_span or p.span,
+            )
+            return ()
+        return (self.call(name, {**base, "bool": "true"}, f"{name} failed"),)
 
     # --- names ---
 

@@ -100,6 +100,8 @@ CHECKS = (
 
 #: The SDK plugin that registers the parents (TCP, UDP, ...).
 TCPIP_PLUGIN = "libmmt_tcpip.so"
+#: The registration that waits for a parent plugin (mmt-dpi 1.11.0, #167).
+DEFERRED_REGISTRATION = "register_classification_function_with_parent_protocol_deferred"
 
 #: The styled view's name of each check.
 _TITLES = {
@@ -164,6 +166,14 @@ def plugin_file(label: str) -> str:
     """The plugin file of a label: ``mmtp_<label>.so``, lower case (plan
     decision 4; ``build`` writes it)."""
     return f"mmtp_{label.lower()}.so"
+
+
+def _has_function(profile: Profile, name: str) -> bool:
+    try:
+        profile.function(name)
+    except KeyError:
+        return False
+    return True
 
 
 def _c_key(name: str) -> bytes:
@@ -648,7 +658,8 @@ class ValidateCommand:
                 )
 
         # load-order: after libmmt_tcpip.so, and after every named plugin.
-        self._load_order(plugin_file(label), named, project, label_span, state)
+        deferred = choice is not None and _has_function(choice.profile, DEFERRED_REGISTRATION)
+        self._load_order(plugin_file(label), named, project, label_span, state, deferred)
 
         # id-range (a warning: model.id-outside-reserved-range, from semantics)
         low, high = THIRD_PARTY_IDS.start, THIRD_PARTY_IDS.stop - 1
@@ -664,17 +675,24 @@ class ValidateCommand:
         project: Path,
         label_span: Location,
         state: _Run,
+        deferred: bool = False,
     ) -> None:
         """The ``load-order`` check: ``file_name`` after ``libmmt_tcpip.so``,
         whose protocols the parents are, and after the file of every named
         plugin (``mmtp_<label>.so`` of a project, a ``.so`` file's own name),
         which must have registered its protocol when this plugin attaches
         under it: mmt-dpi loads the plugins of a directory in file name
-        order."""
+        order. With ``deferred`` (a profile with
+        ``register_classification_function_with_parent_protocol_deferred``,
+        mmt-dpi 1.11.0, #167), a named plugin that sorts after it is only a
+        warning: attached with that call, the order does not matter, but
+        validate cannot see the hook code that attaches it."""
         orders = self.orders()
         firsts = [TCPIP_PLUGIN, *dict.fromkeys(p.plugin.name for p in named)]
         owner = {p.plugin.name: p for p in reversed(named)}
         failed: list[tuple[str, CliError]] = []
+        warned: list[str] = []
+        hook = f"{file_name.removeprefix('mmtp_').removesuffix('.so')}_hook_register_parents"
         for first in firsts:
             ok, detail = load_order(file_name, orders, first)
             if ok:
@@ -700,6 +718,22 @@ class ValidateCommand:
                     f"choose a label whose plugin file sorts after {first}; mmt-dpi loads the"
                     " plugins of a directory in file name order"
                 )
+                if deferred:
+                    state.diagnostics.append(
+                        Diagnostic(
+                            Severity.WARNING,
+                            "model.load-order",
+                            f"{detail}: {message}, unless it attaches with"
+                            f" {DEFERRED_REGISTRATION}()",
+                            hint=f"attach under it in {hook} with"
+                            f" {DEFERRED_REGISTRATION}(), which waits for the parent's"
+                            f" registration, or choose a label whose plugin file sorts after"
+                            f" {first}",
+                            location=label_span,
+                        )
+                    )
+                    warned.append(detail)
+                    continue
             state.diagnostics.append(
                 Diagnostic(
                     Severity.ERROR,
@@ -711,8 +745,14 @@ class ValidateCommand:
             )
             failed.append((detail, CliError("model.load-order", message, "choose another label")))
         if failed:
-            details = "; ".join(d for d, _ in failed)
+            details = "; ".join([d for d, _ in failed] + warned)
             state.add("load-order", "fail", details, failed[0][1])
+        elif warned:
+            state.add(
+                "load-order",
+                "warn",
+                "; ".join(warned) + f" (attach with {DEFERRED_REGISTRATION}())",
+            )
         elif len(firsts) == 1:
             state.add("load-order", "pass", load_order(file_name, orders)[1])
         else:

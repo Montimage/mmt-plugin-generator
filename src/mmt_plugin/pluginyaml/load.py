@@ -225,6 +225,7 @@ class _Builder:
             encapsulation=self.flag(node.get("encapsulation")),
             encoding=encoding,
             span=self.span(node),
+            process_claimed_layer=self.flag(node.get("process_claimed_layer")),
         )
 
     def parents(self, node: Node) -> tuple[pdl.Parent, ...]:

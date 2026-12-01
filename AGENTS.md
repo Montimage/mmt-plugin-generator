@@ -33,30 +33,35 @@ protocol model. A Python rewrite is planned in
   `examples/websocket/` (#40), a WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
-  mmt-dpi 1.10.2 runs it), and `examples/ocpp/` (#41), an OCPP 1.6-J
-  plugin made the same way: directly above TCP (mmt-dpi 1.10.2 does not
-  classify a layer above `websocket_example`), it claims a session whose
-  handshake offers `ocpp1.6`, parses the WebSocket framing itself and
-  links each answer to its CALL's action. Both inflate permessage-deflate
+  mmt-dpi 1.11.0 runs it; `process_claimed_layer`, so that a protocol
+  under it is tried from the handshake on), and `examples/ocpp/` (#41), an
+  OCPP 1.6-J plugin made the same way: a child of `websocket_example`
+  (#96; `plugins: ["../websocket"]`, attached with the deferred call), it
+  claims a session whose handshake offers `ocpp1.6` at WebSocket's first
+  byte (`tcp.websocket_example.ocpp_example`), and, directly above TCP at
+  weight 6, a session joined after its handshake; it parses the WebSocket
+  framing itself and links each answer to its CALL's action. Both inflate permessage-deflate
   messages (RFC 7692, #107) with one decoder, `src/ws_inflate.c` and
   `src/ws_inflate.h`, copied byte for byte into each project (a project
   builds only its own `src/`). Labels are `<protocol>_example`,
-  ids 976-993, profile 1.10.2 pinned. All 18 build and pass their packet
-  tests against
-  mmt-dpi 1.10.2; `examples/README.md` lists each one's label, id,
+  ids 976-993, profile 1.10.2 pinned (1.11.0 for `websocket` and `ocpp`).
+  All 18 build and pass their packet tests against mmt-dpi 1.10.2 (those
+  two against 1.11.0; their SDK tests skip on an older SDK);
+  `examples/README.md` lists each one's label, id,
   parent, model fixes and hooks. After a generator change (or a version
   bump: `plugin.lock` records it), regenerate them all, as the README
   says. Tests in `tests/unit/examples/`: `test_examples.py` (the models,
   `generate --check`, the ports' packet tests against the corpus, a source
-  for every value of the others', one `through` test per example with a
-  parent, a source for every session test, `tests/session-*.yaml`, and
+  for every value of the others', one `through` test per parent of an
+  example (OCPP's two: `websocket_example:offset=0` and `tcp`), a source
+  for every session test, `tests/session-*.yaml`, and
   the two `ws_inflate` copies identical)
   and `test_sdk.py` (`validate`, `build` and `test --sanitize` on each
   one, then each parent's classification broken, which fails only the
   run through it and the session tests; the WebSocket and OCPP examples'
   session tests (#99, #107), 24 and 23, under the sanitizers with corrupted
   copies, and one without its CALL; then an OCPP session through the
-  harness `test` built, next to the WebSocket plugin; needs
+  harness `test` built, next to the WebSocket plugin, under it; needs
   `MMT_GOLDEN_SDK`).
 - `ocip-plugin/` (#134): the work folder of the Cisco BroadWorks OCI-P
   plugin for mmt-security rule 232 (`README.md`, `REPORT.md`,
@@ -263,7 +268,9 @@ protocol model. A Python rewrite is planned in
   1.10.2's TCP and UDP stop at a plugin's layer); `through` can also be
   a plugin parent's label, a project `plugins` names (#147, `test=<id>`
   optional): the frame is one of its packet tests with an mmt-dpi
-  `through`, its bytes the parent's header; the harness's records
+  `through`, its bytes the parent's header (its first N with
+  `offset=N`, #96; `offset=0`: the plugin starts at the parent's first
+  byte); the harness's records
   are a kind byte (0 a packet, 1 a whole frame), a length, the bytes. A
   session test (#99, `session.py`: `session` and `packets` instead of
   `bytes` and `expect`; `tests/corpus/README.md`, "Session files") is the
@@ -271,7 +278,9 @@ protocol model. A Python rewrite is planned in
   segments, with `retransmit`, `lost` and `back`, a late segment;
   sequence numbers, checksums and
   padding built by `session.py`), run in order in a harness of its own,
-  each checked directly above TCP (`<parent>`), the attributes of
+  each checked directly above TCP (`<parent>`; `session.through` may also
+  be a plugin parent with `offset=0`, #96: the connection of its packet
+  test through `tcp`, each packet checked above that parent), the attributes of
   `session.attributes` it does not list absent: one `result.packets`
   entry with `session` (its packet count), each failure with `packet` (its
   step). A mismatch is

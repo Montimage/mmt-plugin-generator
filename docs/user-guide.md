@@ -434,6 +434,7 @@ one):
 ```yaml
 through: "parent"                     # parent's first packet test with through
 through: "parent:test=parent/basic"   # or the one with that id
+through: "parent:offset=0"            # your bytes at the parent's first byte
 ```
 
 The frame then starts with one of the parent project's packet tests
@@ -441,18 +442,21 @@ The frame then starts with one of the parent project's packet tests
 protocol: its lower layers (`ethernet:ethertype=0x88b6`, say), then its
 bytes up to its `expect.next` offset, or all of them when it names no next
 protocol, as the parent's header, then your test's bytes. `test=` picks
-that test by its id; without it, it is the first. Your plugin must be
-classified directly above the parent's protocol (its id from the parent's
-`plugin.yaml`), where the parent's header ends (`<parent>`, shown with the
-parent's label), and that run checks the attributes, not `next`, as above.
-A label that names no such project, or a project with no such packet
-test, is `model.bad-packet-test`, exit 3. A session test's
-`session.through` stays a `tcp` selector. mmt-dpi 1.10.2 does not classify
-a layer above a plugin it classified under TCP or UDP (#96), so a parent
-plugin above TCP or UDP cannot be tested this way; one above Ethernet can.
+that test by its id; without it, it is the first. `offset=N` keeps only the
+first `N` bytes of that header, from 0 to its length: with `offset=0`
+your bytes start where the parent's do, for a child that its parent
+classifies at its own first byte (`next.offset` 0, as `ocpp_example`
+under `websocket_example` in `examples/`), so the parent's classifier
+sees your bytes. Your plugin must be classified directly above the
+parent's protocol (its id from the parent's `plugin.yaml`), where the
+parent's header ends (`<parent>`, shown with the parent's label), and that
+run checks the attributes, not `next`, as above. A label that names no
+such project, or a project with no such packet test, is
+`model.bad-packet-test`, exit 3. mmt-dpi 1.10.2 does not classify a layer
+above a plugin it classified under TCP or UDP, so there a parent plugin
+above TCP or UDP cannot be tested this way; one above Ethernet can.
 mmt-dpi 1.11.0 does, for a parent with `process_claimed_layer`
-([`docs/plugin-yaml.md`](plugin-yaml.md#a-parent-of-other-plugins)), but
-`through` tests for such a parent are not supported yet (tracked in #96).
+([`docs/plugin-yaml.md`](plugin-yaml.md#a-parent-of-other-plugins)).
 
 ### Session tests
 
@@ -505,7 +509,13 @@ packets:
 
 - `session.through` is the connection, `tcp` with the server's port
   (`dport`) and optionally the client's (`sport`); `protocol` and
-  `proto_id` are the plugin's.
+  `proto_id` are the plugin's. For a plugin whose parent is a plugin
+  above TCP, it is that parent, as for a packet test, with `offset=0`
+  (`parent:offset=0`, or `parent:test=parent/basic,offset=0`): the
+  connection is the one of the parent's packet test, whose `through` must
+  be `tcp` with the server's port, and each packet of your plugin's must
+  be classified directly above the parent, both starting at the TCP
+  payload.
 - `session.attributes` lists attributes every packet of the plugin's
   checks: one a packet does not list must be absent there. `session` has
   no other key (`note` is a comment), so a misspelt one is an error.
@@ -524,8 +534,8 @@ packets:
   every attribute of `session.attributes` absent. The packets of `open`
   and `idle` steps must not be your protocol's.
 
-Every packet of your protocol's must be classified directly above TCP
-(`<parent>`). A session test is one entry of `result.packets`, with
+Every packet of your protocol's must be classified directly above TCP, or
+above the plugin parent `session.through` names (`<parent>`). A session test is one entry of `result.packets`, with
 `session` (its packet count), and each failure names its step
 (`packet`, the index in `packets`). With `--sanitize`, `test` runs the
 session under the sanitizers as it is, then corrupted copies of it

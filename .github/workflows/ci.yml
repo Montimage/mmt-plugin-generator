@@ -572,7 +572,9 @@ jobs:
         # tests/unit/examples/test_sdk.py: each examples/<name>/ project
         # (#28, the 16 plugins/ models), copied to a temporary directory:
         # validate against the SDK, build from the committed generated/
-        # (no regeneration), then test --sanitize on its packet tests.
+        # (no regeneration), then test --sanitize on its packet tests. The
+        # websocket and ocpp examples pin profile 1.11.0 (#96: ocpp is a
+        # child of websocket) and skip on the v1.10.2 legs.
         env:
           MMT_GOLDEN_CC: ${{ matrix.cc }}
           MMT_REQUIRE_GOLDEN_COMPILE: '1'

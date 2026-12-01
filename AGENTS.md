@@ -638,6 +638,14 @@ protocol model. A Python rewrite is planned in
   the key, masked as `agent-run` masks it, and failing unmasked), its
   doctor and a project from `init` to `test` in it.
   `.github/workflows/release.yml` (above) runs alongside it.
+- `landing-page/`: the project site (landing page, docs, changelog,
+  privacy), static HTML and CSS with no scripts or web fonts.
+  `.github/workflows/pages.yml` deploys it to GitHub Pages; for now it
+  runs only by manual dispatch (`workflow_dispatch`), until the site's
+  `[proof needed]` markers are resolved, then its push trigger on `main`
+  comes back. It needs Settings > Pages > Source: GitHub Actions. Every
+  action is pinned to its tag's commit, and only the `deploy` job can
+  write to Pages.
 
 ## Commands
 

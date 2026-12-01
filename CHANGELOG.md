@@ -15,6 +15,11 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   template under `.github/`, `docs/architecture.md` (how a model becomes
   a loaded plugin) and `docs/development.md` (setting up, the checks, the
   SDK suites, regenerating goldens and examples).
+- The project site, `landing-page/` (landing page, docs, changelog,
+  privacy; no scripts or web fonts), and `.github/workflows/pages.yml`,
+  which deploys it to GitHub Pages. It runs only by manual dispatch until
+  the site's `[proof needed]` markers are resolved; every action is
+  pinned, and only the deploy job can write to Pages.
 
 ## [0.2.0] - 2026-12-01
 

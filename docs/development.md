@@ -182,3 +182,9 @@ the wheel and the sdist), `container` (the release image, amd64 and
 arm64) and `image-dry-run` (its push to a local registry). The
 `publish-github`, `publish-image` and `publish-pypi` jobs run only on a
 pushed `v*` tag; see [`releasing.md`](releasing.md).
+
+`.github/workflows/pages.yml`, by manual dispatch only until the
+`[proof needed]` markers of `landing-page/` are resolved: `build` (uploads
+`landing-page/`, a static site with no scripts) and `deploy` (the only job
+that can write to GitHub Pages; needs Settings > Pages > Source: GitHub
+Actions). Every action is pinned to its tag's commit.

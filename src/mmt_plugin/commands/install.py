@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import shlex
 import stat
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -53,9 +54,9 @@ from mmt_plugin.commands.build import BuildCommand
 from mmt_plugin.commands.generate import DEFAULT_OUTPUT, make_generation
 from mmt_plugin.commands.modelio import (
     FORMATS,
-    PROJECT_FILE,
     ModelInput,
     absolute,
+    named_plugins,
     parse_model,
     read_model,
     show_path,
@@ -79,8 +80,7 @@ from mmt_plugin.manifest import (
     read_manifests,
     resolve_prefix,
 )
-from mmt_plugin.pdl import Model
-from mmt_plugin.plugins import NamedPlugin, PluginError, resolve
+from mmt_plugin.plugins import NamedPlugin, PluginError
 from mmt_plugin.sdk.detect import DEFAULT_PREFIX
 from mmt_plugin.sdk.resolve import ENV_PROFILE, resolve_profile
 from mmt_plugin.ui import style
@@ -532,11 +532,14 @@ class InstallCommand:
             if plugin.project is not None:
                 hint = (
                     f"install it into the same prefix: mmt-plugin -C"
-                    f" {show_path(plugin.project, project)} install --prefix"
-                    f" {prefix.path.as_posix()}"
+                    f" {shlex.quote(show_path(plugin.project, project))} install --prefix"
+                    f" {shlex.quote(prefix.path.as_posix())}"
                 )
             else:
-                hint = f"copy {show_path(plugin.plugin, project)} into {plugins.as_posix()}"
+                hint = (
+                    f"copy {shlex.quote(show_path(plugin.plugin, project))} into"
+                    f" {shlex.quote(plugins.as_posix())}"
+                )
             run.diagnostics.append(
                 Diagnostic(
                     Severity.WARNING,
@@ -595,19 +598,11 @@ class InstallCommand:
 
 def _named_plugins(given: str | None, model: ModelInput, project: Path) -> list[NamedPlugin]:
     """The plugins the model needs loaded with it, in load order
-    (``mmt_plugin.plugins.resolve``); none for a PDL v1 model. Raises
+    (``modelio.named_plugins``); none for a PDL v1 model. Raises
     ``PluginError`` for an entry of ``plugins`` that cannot be used."""
     if model.format != "yaml":
         return []
-    parsed = parse_model(model)
-    if not parsed.plugins:
-        return []
-    path = project / PROJECT_FILE if given is None else absolute(given)
-
-    def read(file: Path) -> Model:
-        return parse_model(read_model(str(file), "yaml", project))
-
-    return resolve(parsed, path.parent, lambda p: show_path(p, project), read)
+    return named_plugins(parse_model(model), given, project)
 
 
 def _install_view(label: str, result: Mapping[str, Any], st: StreamStyle) -> str:

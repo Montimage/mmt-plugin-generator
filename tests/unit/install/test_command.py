@@ -468,6 +468,27 @@ def test_install_warns_about_plugin_parents_not_installed(
     assert doc["result"]["manifest"]["action"] == "unchanged"
 
 
+def test_the_parent_hints_quote_their_paths(
+    yaml_project: Path, install_yaml: Run, tmp_path: Path
+) -> None:
+    # The hints are commands to paste: a path with a space is shell-quoted.
+    (tmp_path / "parent").rename(tmp_path / "my parent")
+    (tmp_path / "libs").rename(tmp_path / "my libs")
+    (yaml_project / "plugin.yaml").write_text(
+        YAML.replace("../parent", "../my parent").replace("../libs/", "../my libs/")
+    )
+    prefix = tmp_path / "my pfx"
+    code, doc = install_yaml("--prefix", str(prefix), "--dry-run")
+    assert code == 0, doc["error"]
+    hints = [d["hint"] for d in doc["diagnostics"] if d["code"] == "sdk.parent-not-installed"]
+    assert hints[1:] == [
+        f"install it into the same prefix: mmt-plugin -C '{(tmp_path / 'my parent').as_posix()}'"
+        f" install --prefix '{prefix.as_posix()}'",
+        f"copy '{(tmp_path / 'my libs' / 'mmtp_extra.so').as_posix()}' into"
+        f" '{(prefix / 'plugins').as_posix()}'",
+    ]
+
+
 def test_uninstall_keeps_the_plugins_of_a_manifest_it_rewrites(
     yaml_project: Path, install_yaml: Run, uninstall: Run, tmp_path: Path
 ) -> None:

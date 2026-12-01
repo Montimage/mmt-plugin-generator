@@ -47,8 +47,8 @@ from typing import Any
 from mmt_plugin.commands import Context, Outcome, Subparsers
 from mmt_plugin.commands.modelio import (
     FORMATS,
-    PROJECT_FILE,
     absolute,
+    named_plugins,
     parse_model,
     read_model,
     show_path,
@@ -56,7 +56,7 @@ from mmt_plugin.commands.modelio import (
 from mmt_plugin.diagnostics import CliError, Diagnostic, Location, Related, Severity
 from mmt_plugin.exitcodes import ExitCode
 from mmt_plugin.pdl import Model, PdlSyntaxError
-from mmt_plugin.plugins import NamedPlugin, PluginError, resolve
+from mmt_plugin.plugins import NamedPlugin, PluginError
 from mmt_plugin.sdk.detect import DEFAULT_PREFIX, Sdk, require_sdk
 from mmt_plugin.sdk.profile import Profile
 from mmt_plugin.sdk.registry import Registry, RegistryError, read_registry
@@ -474,16 +474,8 @@ class ValidateCommand:
         of the first entry that cannot be used (its diagnostic added). The
         entries are relative to the model file's directory: ``project`` for
         the default model and for stdin. A PDL v1 model names none."""
-        if not model.plugins:
-            return []
-        given = args.model
-        path = project / PROJECT_FILE if given in (None, "-") else absolute(given)
-
-        def read(file: Path) -> Model:
-            return parse_model(read_model(str(file), "yaml", project))
-
         try:
-            return resolve(model, path.parent, lambda p: show_path(p, project), read)
+            return named_plugins(model, args.model, project)
         except PluginError as exc:
             state.diagnostics.append(exc.diagnostic)
             return exc

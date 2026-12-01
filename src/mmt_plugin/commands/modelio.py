@@ -17,6 +17,7 @@ from pathlib import Path
 
 from mmt_plugin.diagnostics import CliError
 from mmt_plugin.pdl import STDIN, Model, parse
+from mmt_plugin.plugins import NamedPlugin, resolve
 from mmt_plugin.pluginyaml import load, profile_pin
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "absolute",
     "decode_model",
     "inside",
+    "named_plugins",
     "parse_model",
     "read_model",
     "show_path",
@@ -129,3 +131,20 @@ def parse_model(model: ModelInput) -> Model:
     if model.format == "yaml":
         return load(text, filename=model.name).model
     return parse(text, filename=model.name)
+
+
+def named_plugins(model: Model, given: str | None, project: Path) -> list[NamedPlugin]:
+    """The plugins ``model``'s ``plugins`` names, and the ones those
+    projects name, in load order (``mmt_plugin.plugins.resolve``); none
+    when it names none (a PDL v1 model never does). The entries are relative
+    to the directory of the model file ``given`` (``MODEL``): ``project``
+    for the default model and for stdin. Raises ``PluginError`` for an
+    entry that cannot be used."""
+    if not model.plugins:
+        return []
+    path = project / PROJECT_FILE if given in (None, "-") else absolute(given)
+
+    def read(file: Path) -> Model:
+        return parse_model(read_model(str(file), "yaml", project))
+
+    return resolve(model, path.parent, lambda p: show_path(p, project), read)

@@ -4,10 +4,13 @@
 ``mmt-plugin install`` copies ``mmtp_<label>.so`` into ``<prefix>/plugins/``
 and records what it wrote in the manifest
 ``<prefix>/plugins/.mmt-plugin/<label>.json``: the tool version, the label,
-the protocol's id and name, and each file's path (relative to
-``<prefix>/plugins``, a bare file name) and sha256. ``uninstall`` follows it
+the protocol's id and name, each file's path (relative to
+``<prefix>/plugins``, a bare file name) and sha256, and, when the model names
+other plugins (plugin.yaml's ``plugins``, #170), the file names of the plugins
+it needs loaded with it, parents first. ``uninstall`` follows it
 and removes only the files whose sha256 is still the recorded one; ``doctor``
-reads every manifest of a plugin directory to find id and name clashes.
+reads every manifest of a plugin directory to find id and name clashes, and
+the plugin parents missing from that directory.
 
 Format: JSON, schema ``mmt_plugin/schemas/install/v1/manifest.json``
 (``load_schema``), ``manifest_version`` 1, written with two-space indentation,
@@ -71,6 +74,9 @@ LABEL_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _KEYS = ("manifest_version", "tool", "label", "protocol", "files")
+#: The keys a manifest may leave out: ``plugins`` is written only when the
+#: model names other plugins, so a manifest without them is what 0.1.0 wrote.
+_OPTIONAL = ("plugins",)
 
 
 class ManifestError(ValueError):
@@ -94,6 +100,11 @@ class Manifest:
     proto_id: int
     name: str
     files: tuple[InstalledFile, ...]
+    #: The plugins this one needs loaded with it (plugin.yaml's ``plugins``
+    #: and the ones those projects name), as file names in
+    #: ``<prefix>/plugins``, in load order: ``mmtp_<label>.so`` for a
+    #: project, the file's name for a ``.so`` entry.
+    plugins: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "files", tuple(sorted(self.files, key=lambda f: f.path)))
@@ -110,6 +121,7 @@ class Manifest:
             "label": self.label,
             "protocol": {"id": self.proto_id, "name": self.name},
             "files": [{"path": f.path, "sha256": f.sha256} for f in self.files],
+            **({"plugins": list(self.plugins)} if self.plugins else {}),
         }
 
     def dumps(self) -> str:
@@ -122,11 +134,13 @@ def manifest_path(plugins: Path, label: str) -> Path:
     return plugins / MANIFEST_DIR / f"{label}.json"
 
 
-def _object(value: Any, where: str, keys: tuple[str, ...]) -> dict[str, Any]:
+def _object(
+    value: Any, where: str, keys: tuple[str, ...], optional: tuple[str, ...] = ()
+) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ManifestError(f"{where} is not an object")
     missing = [k for k in keys if k not in value]
-    extra = sorted(set(value) - set(keys))
+    extra = sorted(set(value) - set(keys) - set(optional))
     if missing:
         raise ManifestError(f"{where} has no {', '.join(missing)}")
     if extra:
@@ -164,7 +178,7 @@ def parse_manifest(text: str, source: str) -> Manifest:
                 f"{source}: manifest_version {version} was written by a newer mmt-plugin"
                 f" (this one reads {MANIFEST_VERSION})"
             )
-    top = _object(data, source, _KEYS)
+    top = _object(data, source, _KEYS, _OPTIONAL)
     version = top["manifest_version"]
     if isinstance(version, bool) or version != MANIFEST_VERSION:
         raise ManifestError(f"{source}: manifest_version is not {MANIFEST_VERSION}")
@@ -187,12 +201,22 @@ def parse_manifest(text: str, source: str) -> Manifest:
             raise ManifestError(f"{where}: path {path!r} is listed twice")
         seen.add(path)
         files.append(InstalledFile(path, _text(entry["sha256"], f"{where}.sha256", _SHA256)))
+    plugins: list[str] = []
+    if "plugins" in top:
+        if not isinstance(top["plugins"], list) or not top["plugins"]:
+            raise ManifestError(f"{source}: plugins is not a non-empty array")
+        for n, item in enumerate(top["plugins"]):
+            name = _file_name(item, f"{source}: plugins[{n}]")
+            if name in plugins:
+                raise ManifestError(f"{source}: plugins[{n}]: {name!r} is listed twice")
+            plugins.append(name)
     return Manifest(
         tool_version=_text(tool["version"], f"{source}: tool.version"),
         label=_text(top["label"], f"{source}: label", LABEL_PATTERN),
         proto_id=pid,
         name=_text(protocol["name"], f"{source}: protocol.name"),
         files=tuple(files),
+        plugins=tuple(plugins),
     )
 
 

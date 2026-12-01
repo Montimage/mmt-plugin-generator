@@ -111,6 +111,7 @@ takes the row's unattended default instead; it never passes `--force`.
 | `sdk.no-tcpip-plugin` | Warning: link the SDK's `libmmt_tcpip.so` into the scanned directory (the hint says how). |
 | `sdk.plugin-load-order` | An installed plugin loads before `libmmt_tcpip.so`: tell the user; do not rename their files. |
 | `sdk.plugin-clash` | Another installed plugin has this id or name: change `protocol.id` or `protocol.label`. |
+| `sdk.parent-not-installed` | A plugin that `plugins:` names (or one those projects name) is not installed next to the plugin. From `install`, a warning: install that project into the same prefix (the hint gives the command), then re-run `doctor`. From `doctor`, a failing check: tell the user which plugin needs which; do not uninstall their plugins. |
 | `model.syntax.*` | An expression (or a PDL v1 file) does not parse: fix it at the location. Expressions are PDL v1's (`docs/plugin-yaml.md`, Expressions). |
 | `model.yaml-syntax` | The text is outside the YAML subset (`docs/plugin-yaml.md`): no anchors, block scalars or multi-line flow lists; quote `yes`, `off`, `010`. |
 | `model.schema` | `plugin.yaml` breaks its schema at the location: the hint lists what is allowed (an enum's values, the keys of a mapping). |

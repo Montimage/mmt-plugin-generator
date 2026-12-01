@@ -58,6 +58,10 @@ BAD: list[tuple[str, Any]] = [
     ("dot", lambda d: d["files"][0].update(path="..")),
     ("sha", lambda d: d["files"][0].update(sha256="xyz")),
     ("twice", lambda d: d["files"].append(dict(d["files"][0]))),
+    ("empty plugins", lambda d: d.update(plugins=[])),
+    ("plugins not a list", lambda d: d.update(plugins="mmtp_a.so")),
+    ("plugin path", lambda d: d.update(plugins=["../mmtp_a.so"])),
+    ("plugin twice", lambda d: d.update(plugins=["mmtp_a.so", "mmtp_a.so"])),
 ]
 
 
@@ -68,6 +72,25 @@ def test_parse_refuses_what_the_schema_refuses(why: str, change: Any) -> None:
         parse_manifest(json.dumps(doc), "m")
     if why != "twice":  # uniqueness is the parser's own rule
         assert not Draft202012Validator(load_schema()).is_valid(doc)
+
+
+def test_plugins_are_optional_and_keep_their_order() -> None:
+    # #170: the plugins a plugin needs loaded with it, in load order; the
+    # key is written only when there are some.
+    needs = Manifest(
+        "1.0",
+        "ocpp",
+        962,
+        "OCPP",
+        (InstalledFile("mmtp_ocpp.so", SHA),),
+        ("mmtp_websocket.so", "mmtp_aaa.so"),
+    )
+    doc = json.loads(needs.dumps())
+    assert list(doc) == ["manifest_version", "tool", "label", "protocol", "files", "plugins"]
+    assert doc["plugins"] == ["mmtp_websocket.so", "mmtp_aaa.so"]
+    Draft202012Validator(load_schema()).validate(doc)
+    assert parse_manifest(needs.dumps(), "m") == needs
+    assert "plugins" not in GOOD.to_json()
 
 
 def test_parse_refuses_a_newer_version_and_bad_json() -> None:

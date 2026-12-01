@@ -1,21 +1,21 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "mmt-plugin doctor --json result, schema_version 1",
-  "description": "The result of doctor (docs/design/cli.md, section 6): every check, in run order, with a stable id, a status and a detail; the toolchain; the plugin directory mmt-dpi scans and the install prefix's; the plugins of those directories in load order; and the id/name clashes among the installed plugins and the project's model.",
+  "description": "The result of doctor (docs/design/cli.md, section 6): every check, in run order, with a stable id, a status and a detail; the toolchain; the plugin directory mmt-dpi scans and the install prefix's; the plugins of those directories in load order; the id/name clashes among the installed plugins and the project's model; and the installed plugins whose plugin parents (their manifest's plugins) are missing from their directory.",
   "type": "object",
-  "required": ["checks", "toolchain", "plugin_dirs", "load_order", "clashes"],
+  "required": ["checks", "toolchain", "plugin_dirs", "load_order", "clashes", "missing_parents"],
   "additionalProperties": false,
   "properties": {
     "checks": {
       "type": "array",
-      "minItems": 10,
-      "maxItems": 10,
+      "minItems": 11,
+      "maxItems": 11,
       "items": {
         "type": "object",
         "required": ["id", "status", "detail"],
         "additionalProperties": false,
         "properties": {
-          "id": {"enum": ["python", "compiler", "sdk", "sdk-profile", "plugin-dir", "install-dir", "load-order", "registry", "project", "clashes"]},
+          "id": {"enum": ["python", "compiler", "sdk", "sdk-profile", "plugin-dir", "install-dir", "load-order", "registry", "project", "clashes", "plugin-parents"]},
           "status": {"enum": ["pass", "warn", "fail", "skip"]},
           "detail": {"type": "string", "minLength": 1}
         }
@@ -96,6 +96,21 @@
           "kind": {"enum": ["id", "name"]},
           "value": {"type": "string"},
           "plugins": {"type": "array", "minItems": 2, "items": {"type": "string"}}
+        }
+      }
+    },
+    "missing_parents": {
+      "type": "array",
+      "description": "Each installed plugin (its manifest) that needs a plugin its directory does not have (#170).",
+      "items": {
+        "type": "object",
+        "required": ["label", "directory", "manifest", "missing"],
+        "additionalProperties": false,
+        "properties": {
+          "label": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "directory": {"type": "string", "minLength": 1, "description": "The plugin directory of the manifest."},
+          "manifest": {"type": "string", "minLength": 1},
+          "missing": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}, "description": "The file names of the needed plugins that are not in the directory, in load order."}
         }
       }
     }

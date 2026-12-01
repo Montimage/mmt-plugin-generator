@@ -208,6 +208,10 @@ CODES: Mapping[str, str] = MappingProxyType(
         "(C locale or LC_COLLATE), so its parents are not registered when it loads",
         "sdk.plugin-clash": "two installed plugins, or one and the project's model, register "
         "the same protocol id or name (names are case-insensitive)",
+        # `install` (a warning) and `doctor` (#170).
+        "sdk.parent-not-installed": "a plugin that an installed plugin needs loaded with it "
+        "(plugin.yaml's plugins) is not in the same plugin directory; install warns, doctor "
+        "fails",
         # `init` (mmt_plugin.commands.init, #23).
         "model.no-parent": "warning: init without --parent: nothing hands the plugin packets "
         "until its <label>_hook_register_parents() attaches it to a parent",

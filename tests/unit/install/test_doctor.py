@@ -1,8 +1,9 @@
 """``mmt-plugin doctor`` with a fake SDK and a fake compiler
-(``tests/unit/build/fakes.py``): the ten checks in their order, the scanned
+(``tests/unit/build/fakes.py``): the eleven checks in their order, the scanned
 plugin directory (``MMT_DPI_PLUGINS_DIR`` or the one compiled into
 ``libmmt_core``) against the install prefix's, load order, clashes among
-the installed plugins and with the project's model, the exit codes, and
+the installed plugins and with the project's model, the installed plugins' missing plugin parents
+(#170), the exit codes, and
 the styled view's four sections (``docs/design/cli.md``, sections 4, 5, 6
 and 10). ``test_sdk.py`` runs it against a real mmt-dpi."""
 
@@ -102,11 +103,15 @@ def _checks(doc: dict[str, Any]) -> dict[str, tuple[str, str]]:
     return {c["id"]: (c["status"], c["detail"]) for c in checks}
 
 
-def _install(plugins: Path, label: str, pid: int, name: str | None = None) -> None:
+def _install(
+    plugins: Path, label: str, pid: int, name: str | None = None, needs: tuple[str, ...] = ()
+) -> None:
     (plugins / ".mmt-plugin").mkdir(parents=True, exist_ok=True)
     so = f"mmtp_{label}.so"
     (plugins / so).write_text("")
-    manifest = Manifest("0", label, pid, name or label.upper(), (InstalledFile(so, "0" * 64),))
+    manifest = Manifest(
+        "0", label, pid, name or label.upper(), (InstalledFile(so, "0" * 64),), needs
+    )
     (plugins / ".mmt-plugin" / f"{label}.json").write_text(manifest.dumps())
 
 
@@ -241,6 +246,47 @@ def test_the_project_model(doctor: Run, tmp_path: Path) -> None:
     assert _checks(doc)["project"][0] == "warn"
 
 
+def test_an_installed_plugin_whose_plugin_parent_is_missing_fails(
+    doctor: Run, sdk: Path, tmp_path: Path
+) -> None:
+    # #170: doctor names, for each manifest, the plugins it needs that are
+    # not in its plugin directory.
+    plugins = sdk / "plugins"
+    _install(plugins, "plain", 990)
+    code, doc = doctor()
+    assert code == 0, doc["error"]
+    assert _checks(doc)["plugin-parents"] == (
+        "skip",
+        "no installed plugin names a plugin parent",
+    )
+    assert doc["result"]["missing_parents"] == []
+
+    _install(plugins, "child", 991, needs=("mmtp_parent.so", "mmtp_plain.so"))
+    code, doc = doctor()
+    assert code == 4
+    assert doc["error"]["code"] == "sdk.parent-not-installed"
+    assert _checks(doc)["plugin-parents"][0] == "fail"
+    assert doc["result"]["missing_parents"] == [
+        {
+            "label": "child",
+            "directory": str(plugins),
+            "manifest": str(plugins / ".mmt-plugin" / "child.json"),
+            "missing": ["mmtp_parent.so"],
+        }
+    ]
+    found = [d for d in doc["diagnostics"] if d["code"] == "sdk.parent-not-installed"]
+    assert len(found) == 1 and "child" in found[0]["message"]
+    assert "mmtp_parent.so" in found[0]["message"]
+
+    _install(plugins, "parent", 992)
+    code, doc = doctor()
+    assert code == 0, doc["error"]
+    assert _checks(doc)["plugin-parents"] == (
+        "pass",
+        "the plugins 1 installed plugin need are installed",
+    )
+
+
 def test_no_sdk_and_no_compiler_fail(doctor: Run, tmp_path: Path) -> None:
     code, doc = doctor("--cc", str(tmp_path / "no-cc"), sdk_args=False)
     assert code == 4
@@ -259,4 +305,4 @@ def test_the_styled_view_has_four_sections() -> None:
     text = _view(checks, style)
     assert text.startswith("╭─┐doctor┌")
     assert text.count("├") == 3
-    assert "10 checks · 10 pass" in text
+    assert "11 checks · 11 pass" in text

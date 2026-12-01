@@ -578,6 +578,20 @@ installed, unless you pass `--force`, and refuses a plugin whose id or name
 another installed plugin has (exit 3). `uninstall` removes only the files
 whose hash is still the one it recorded.
 
+A plugin whose `plugin.yaml` names other plugins under `plugins:` (a child
+of a plugin, such as `examples/ocpp` under `examples/websocket`) needs them
+in the same plugin directory: without its parent, the child is never
+classified, and on mmt-dpi 1.11.0 a parent that a plugin registers under
+with the deferred call and that no plugin registers makes
+`init_extraction()` fail, so mmt-dpi loads no protocol at all. `install`
+warns (`sdk.parent-not-installed`, exit 0) about each of them, and the
+ones those projects name, that is not in `<prefix>/plugins/`; the hint is
+the `install` command of that project. Install the parents too, in any
+order. The manifest records them (its `plugins` key), and `doctor`'s
+`plugin-parents` check fails (exit 4, `sdk.parent-not-installed`,
+`result.missing_parents`) for every installed plugin whose parents are
+missing from its plugin directory, naming each one.
+
 ## Use the plugin in mmt-security rules
 
 [mmt-security](https://github.com/Montimage/mmt-security) rules, which

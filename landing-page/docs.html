@@ -53,20 +53,20 @@
 
       <section id="install"><h2>Install</h2>
         <p>mmt-plugin is not on PyPI yet. Install it from a checkout of the repository:</p>
-        <pre><code>git clone https://github.com/Montimage/mmt-plugin-generator.git
+        <pre tabindex="0" role="region" aria-label="Install from a checkout"><code>git clone https://github.com/Montimage/mmt-plugin-generator.git
 cd mmt-plugin-generator
 uv tool install .
 mmt-plugin --version</code></pre>
         <p><code>pipx install .</code> does the same with pipx. Or install the wheel attached to the GitHub release:</p>
-        <pre><code>uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.2.0/mmt_plugin-0.2.0-py3-none-any.whl
+        <pre tabindex="0" role="region" aria-label="Install the release wheel"><code>uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.2.0/mmt_plugin-0.2.0-py3-none-any.whl
 mmt-plugin --version</code></pre>
         <p>Each release also publishes a container image with mmt-plugin, gcc, clang and mmt-dpi:</p>
-        <pre><code>docker run --rm ghcr.io/montimage/mmt-plugin:0.2.0 mmt-plugin --version</code></pre>
+        <pre tabindex="0" role="region" aria-label="Run the container image"><code>docker run --rm ghcr.io/montimage/mmt-plugin:0.2.0 mmt-plugin --version</code></pre>
       </section>
 
       <section id="mmt-dpi"><h2>Get mmt-dpi</h2>
         <p><code>build</code>, <code>test</code>, <code>run</code>, <code>install</code> and <code>doctor</code> need mmt-dpi. From an mmt-dpi checkout, install it into a private prefix, without root:</p>
-        <pre><code>make -C sdk MMT_BASE=$HOME/mmt -j$(nproc)
+        <pre tabindex="0" role="region" aria-label="Install mmt-dpi into a private prefix"><code>make -C sdk MMT_BASE=$HOME/mmt -j$(nproc)
 make -C sdk MMT_BASE=$HOME/mmt install
 export LD_LIBRARY_PATH=$HOME/mmt/dpi/lib
 export MMT_BASE=$HOME/mmt</code></pre>
@@ -75,7 +75,7 @@ export MMT_BASE=$HOME/mmt</code></pre>
 
       <section id="first-run"><h2>First run</h2>
         <p>Create a plugin project for a protocol on UDP port 4433, check its model and generate its C sources. No mmt-dpi is needed:</p>
-        <pre><code>mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2
+        <pre tabindex="0" role="region" aria-label="First run commands"><code>mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2
 mmt-plugin -C quick validate --no-sdk
 mmt-plugin -C quick generate</code></pre>
         <p><strong>Expected result:</strong> <code>quick/</code> holds the model <code>plugin.yaml</code>, your C file <code>src/quick_impl.c</code> and a packet test <code>tests/quick-basic.yaml</code>, and generate has written <code>generated/quick_mmt_plugin.h</code>, <code>generated/quick_mmt_plugin.c</code> and <code>plugin.lock</code>.</p>
@@ -84,16 +84,16 @@ mmt-plugin -C quick generate</code></pre>
 
       <section id="build-test-install"><h2>Build, test and install</h2>
         <p>With <code>MMT_BASE</code> set to your mmt-dpi prefix, build the plugin and run its packet test, then install it into a prefix of your own:</p>
-        <pre><code>mmt-plugin -C quick test
+        <pre tabindex="0" role="region" aria-label="Test and install commands"><code>mmt-plugin -C quick test
 mmt-plugin -C quick install --prefix "$PWD/quick-prefix"</code></pre>
         <p>mmt-dpi loads the plugins of one directory. To load from your prefix, point <code>MMT_DPI_PLUGINS_DIR</code> at it and put the SDK's own plugins there too, since it replaces the default directory; doctor reports the directory mmt-dpi scans, the load order and any id or name clash:</p>
-        <pre><code>ln -sf "$MMT_BASE"/plugins/*.so "$PWD/quick-prefix/plugins/"
+        <pre tabindex="0" role="region" aria-label="Load from your prefix and run doctor"><code>ln -sf "$MMT_BASE"/plugins/*.so "$PWD/quick-prefix/plugins/"
 MMT_DPI_PLUGINS_DIR="$PWD/quick-prefix/plugins" mmt-plugin -C quick doctor --prefix "$PWD/quick-prefix"</code></pre>
       </section>
 
       <section id="configure"><h2>Configure</h2>
         <p>An option wins over an environment variable, which wins over plugin.yaml, which wins over the default.</p>
-        <div class="table-scroll"><table>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Settings table"><table>
           <thead><tr><th scope="col">Setting</th><th scope="col">Option</th><th scope="col">Environment</th><th scope="col">plugin.yaml</th><th scope="col">Default</th></tr></thead>
           <tbody>
             <tr><th scope="row">Project</th><td><code>-C</code></td><td></td><td></td><td>the current directory</td></tr>
@@ -107,7 +107,7 @@ MMT_DPI_PLUGINS_DIR="$PWD/quick-prefix/plugins" mmt-plugin -C quick doctor --pre
       </section>
 
       <section id="commands"><h2>Commands</h2>
-        <div class="table-scroll"><table>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Commands table"><table>
           <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
           <tbody>
             <tr><th scope="row"><code>init</code></th><td>create a plugin project that builds and tests green</td></tr>
@@ -129,10 +129,10 @@ MMT_DPI_PLUGINS_DIR="$PWD/quick-prefix/plugins" mmt-plugin -C quick doctor --pre
 
       <section id="json"><h2>Scripts, CI and agents: --json</h2>
         <p>With <code>--json</code>, stdout is exactly one JSON document, the envelope: <code>schema_version</code>, <code>tool</code>, <code>command</code>, <code>ok</code>, <code>exit_code</code>, <code>error</code>, <code>diagnostics</code> (each with a code and a file, line and column), <code>context</code> and <code>result</code>. Decide from <code>exit_code</code> and the codes, never from the messages:</p>
-        <pre><code>mmt-plugin -C quick --json validate --no-sdk &gt; validate.json
+        <pre tabindex="0" role="region" aria-label="Read the --json envelope"><code>mmt-plugin -C quick --json validate --no-sdk &gt; validate.json
 python3 -c 'import json; d = json.load(open("validate.json")); print(d["exit_code"], d["result"]["protocol"])'</code></pre>
         <p>Exit codes:</p>
-        <div class="table-scroll"><table>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Exit codes table"><table>
           <thead><tr><th scope="col">Exit</th><th scope="col">Class</th><th scope="col">Meaning</th></tr></thead>
           <tbody>
             <tr><th scope="row">0</th><td></td><td>success (warnings allowed, unless <code>--strict</code>)</td></tr>
@@ -161,7 +161,7 @@ python3 -c 'import json; d = json.load(open("validate.json")); print(d["exit_cod
 
       <section id="uninstall"><h2>Uninstall</h2>
         <p>Remove an installed plugin; only the files whose hash is still the one install recorded are removed:</p>
-        <pre><code>mmt-plugin -C quick uninstall --prefix "$PWD/quick-prefix"</code></pre>
+        <pre tabindex="0" role="region" aria-label="Uninstall a plugin"><code>mmt-plugin -C quick uninstall --prefix "$PWD/quick-prefix"</code></pre>
         <p><mark class="proof">[proof needed — the documented command to remove the mmt-plugin tool itself]</mark></p>
       </section>
 

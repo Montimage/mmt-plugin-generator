@@ -29,12 +29,19 @@ descends from, not a record of what the tree, or the image, contained.
 | UTC time | Object or leg |
 |---|---|
 | 13:15:38 | the first image is created: id `sha256:e05318d3f266c8b967f2a3cc798aadf7026c92c4171a5de01caf740caa33f3e7`, local timestamp `2026-11-27T14:15:38.256728522+01:00` |
-| 13:16:59 | the direct `new` legs start, on the first image |
-| 13:28:51 | the superseded `eval-vllm-run1` starts, on the first image |
-| 13:29:50 | the A/B legs start, on the first image |
+| 13:16:59 | the direct `new` legs start (inferred: first image) |
+| 13:28:51 | the superseded `eval-vllm-run1` starts (inferred: first image) |
+| 13:29:50 | the A/B legs start (inferred: first image) |
 | 14:00:44 | the second image is created: id `sha256:9a52f3639dbdbdbc5fb03ecbe377c5069cc97cb768e23c32d44bc3ec7e087749`, local timestamp `2026-11-27T15:00:44.813013394+01:00`; this is the current `mmt-plugin-agent:local` on the host |
-| 14:00:45 | the final eval-vllm starts, on the second image |
-| 14:51:03 | eval-ollama starts, on the second image |
+| 14:00:45 | the final eval-vllm starts (inferred: second image) |
+| 14:51:03 | eval-ollama starts (inferred: second image) |
+
+The leg-to-image assignments are timeline inferences: both image objects
+and their creation times are preserved, but no docker command lines,
+per-container resolved image IDs, or containers remain, so no stronger
+per-container binding is preserved. The early legs started before the
+second image existed, and the final evals started after the second
+build/tag replacement.
 
 What the two images contain, comparing their agent and skills payloads
 (aside from bytecode):
@@ -46,11 +53,12 @@ What the two images contain, comparing their agent and skills payloads
   `copy_seed`: the first image's skill copy lacks it; the second image
   adds `copy_seed` in `skills/mmt-plugin-generator/evals/run_evals.py`
   and uses it from `src/mmt_plugin_agent/evals.py`.
-- The superseded `eval-vllm-run1` (first image, so without `copy_seed`)
-  is where the missing copy showed: its telem-update row failed with
-  `run 0: the project is not green before the update: generate exits 1
-  (internal.io)`, the failure the `copy_seed` change addresses. That
-  first eval table is superseded and is not the result attached below.
+- The superseded `eval-vllm-run1` (inferred: first image, so without
+  `copy_seed`) is where the missing copy showed: its telem-update row
+  failed with `run 0: the project is not green before the update:
+  generate exits 1 (internal.io)`, the failure the `copy_seed` change
+  addresses. That first eval table is superseded and is not the result
+  attached below.
 
 The A/B legs are the one exception to the images' patched `models.py`.
 `/home/montimage/i163/models-unpatched.py` is the pre-fix copy: it differs

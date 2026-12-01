@@ -96,12 +96,16 @@ integrations:
 
 The model needs tool calling. Ollama's own context length (2048 or 4096
 tokens) is shorter than the agent's system prompt and tools, and Ollama
-then drops the start of the conversation, the request with it: the agent
+then drops the start of the conversation, the request with it. The agent
 passes `num_ctx` to an `ollama:` model, 65536 tokens unless
 `MMT_PLUGIN_AGENT_NUM_CTX` says otherwise, and gives the model's profile
-the same `max_input_tokens`, so deepagents summarizes the conversation at
-85% of `num_ctx` instead of at 170000 tokens, after Ollama has already
-dropped its start (#163; a model object is used as it is). Keys stay in the agent's environment: its shell's environment has no
+the same `max_input_tokens`. Without the profile, deepagents waits for its
+170000-token fallback; because 170000 is above `num_ctx`, Ollama has
+already dropped the start before deepagents summarizes. With
+`max_input_tokens` set to `num_ctx`, deepagents summarizes at 85% of
+`num_ctx`, before Ollama truncates (#163; a model object is used as it is).
+
+Keys stay in the agent's environment: its shell's environment has no
 variable whose name ends in `_API_KEY` or `_TOKEN`, or holds `SECRET`,
 `PASSWORD` or `CREDENTIAL`, and `doctor` never prints one. The agent's
 own environment still holds them. On Linux the agent makes itself

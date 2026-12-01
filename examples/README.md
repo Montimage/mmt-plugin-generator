@@ -342,19 +342,18 @@ state, so it parses the WebSocket framing itself either way, with
 `websocket_example`'s code for it (the handshake, the frame header, the
 unmasking, the TCP state), trimmed.
 
-- **Classification.** Under `websocket_example`, on the packet WebSocket
-  claims the session on: the client's opening handshake, a GET with
+- **Classification.** Under `websocket_example`, a handshake segment of
+  a session WebSocket owns: the client's opening handshake, a GET with
   `Upgrade: websocket` whose `Sec-WebSocket-Protocol` offers the token
   `ocpp1.6` (OCPP-J 1.6 section 3.1.2; case-sensitive), on any port, or a
   101 answer that selects `ocpp1.6` (a capture without the request). Any
   other WebSocket session stays `websocket_example`, whatever its frames
   look like: a frame never claims a session there. mmt-dpi keeps a layer's
   classification for the session, so the decision cannot wait for the
-  answer. Directly above TCP (a session WebSocket did not claim, or no
-  `websocket_example` loaded), the same handshakes, and a segment that
-  starts with an unfragmented text frame holding an OCPP-J
+  answer. Directly above TCP, a session WebSocket did not claim, joined
+  after its handshake: a segment that starts with an unfragmented text frame holding an OCPP-J
   message (`[`, then 2, 3 or 4, then `,`, then a complete string, with
-  JSON whitespace around them) one that starts after the handshake. A
+  JSON whitespace around them) claims it. A
   compressed text frame (RSV1) claims it only when the whole frame is in
   the segment and its first 64 bytes, inflated from an empty window (from
   at most 512 bytes of the frame), start with that shape up to the

@@ -20,8 +20,8 @@
  *
  * Which sessions (examples/README.md, "OCPP 1.6-J"):
  *
- * - Under websocket_example, on the packet WebSocket claims the session on
- *   (classify_after_websocket()):
+ * - Under websocket_example (classify_after_websocket()), on a handshake
+ *   segment of a session WebSocket owns:
  *   - the client's opening handshake (RFC 6455 section 4.1), a GET with
  *     "Upgrade: websocket" whose Sec-WebSocket-Protocol offers the token
  *     ocpp1.6 (OCPP-J 1.6 section 3.1.2; a case-sensitive token, RFC 6455
@@ -32,13 +32,13 @@
  *   - a 101 answer whose Sec-WebSocket-Protocol is ocpp1.6 (a capture
  *     without the request).
  *   A frame never claims a session there: WebSocket claims a session only
- *   on its handshake, which decides, so a WebSocket session for another
- *   subprotocol stays websocket_example whatever its frames look like.
+ *   on its handshake, so a WebSocket session for another subprotocol stays
+ *   websocket_example whatever its frames look like.
  * - Directly above TCP, at weight 6 (classify_after_tcp()), after
  *   websocket_example's 5 (which takes a session on its handshake) and
- *   before mmt-dpi's HTTP (20), which would take the request: the same
- *   handshakes, when no plugin claimed them (websocket_example not
- *   loaded), and a segment that starts with an unfragmented text frame (RFC 6455 section
+ *   before mmt-dpi's HTTP (20), which would take the request: a session
+ *   WebSocket did not claim, joined after its handshake, on a segment that
+ *   starts with an unfragmented text frame (RFC 6455 section
  *   5.6) whose payload has the OCPP-J array shape (OCPP-J 1.6 section 4.1.3
  *   and 4.2): "[", then 2, 3 or 4, then ",", then a complete string, with
  *   JSON whitespace (RFC 8259 section 2) around them: a capture that starts

@@ -405,6 +405,10 @@ case is a usage error (exit 2, `agent.bad-case`), never a vacuous pass. Without 
 as a run does. A model that puts its work folder or project elsewhere
 than the brief says fails the case with that one problem.
 
+[Use case: local models on DGX Spark](use-cases/local-models.md) records
+these evals and the direct `spec-telem` runs for one vLLM model and one
+Ollama model (#163).
+
 ```sh
 mmt-plugin-agent eval --model anthropic:claude-sonnet-5-5 --model ollama:qwen3-coder --sdk "$MMT_BASE" --out results.md
 ```

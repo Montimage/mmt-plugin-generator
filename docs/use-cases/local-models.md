@@ -22,7 +22,7 @@ Every leg ran in a container of the mutable local tag
 `mmt-plugin-agent:local`, which was built twice that day. Both image
 objects still exist on the host, and both carry the revision label
 `85b6d21f38e80d784de40cc85e99f24c1e41e70a`, the commit just before the
-Ollama context fix of PR #166 (`cd4c6c2`, now in `dev`), because both
+Ollama context fix of PR #166 (`cd4c6c2`, now in `main`), because both
 were working-tree builds: the label is the commit the working tree
 descends from, not a record of what the tree, or the image, contained.
 
@@ -185,7 +185,7 @@ PR #166 fixed the defect in `src/mmt_plugin_agent/models.py`: for an
 `ollama:` model the same `num_ctx` is also the chat model profile's
 `max_input_tokens`, so deepagents summarizes at about 85% of `num_ctx`,
 before Ollama truncates. Its unit tests pin the profile. The fix is merged
-in `dev` as `cd4c6c2`, so the issue's context overflow is fixed rather
+in `main` as `cd4c6c2`, so the issue's context overflow is fixed rather
 than filed.
 
 ## What this does and does not show

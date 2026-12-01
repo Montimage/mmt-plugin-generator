@@ -32,6 +32,8 @@ Replace the 2015 Java generator with a maintained Python tool and a complete plu
 
 ## Branching and merge policy
 
+Superseded on 2026-12-01: `dev` was merged into `main` and deleted. Branches now fork from `origin/main` and PRs target `main` (`CONTRIBUTING.md`). The policy below is kept as the plan ran.
+
 - All work for this plan happens on the long-lived branch **`dev`** (created from `main` at `dcdf62ab`).
 - Every issue branch forks from `origin/dev`, and every PR targets `dev`. Agents are launched from a `dev` checkout, which the IDD resolver uses as its base.
 - PRs into `dev`:

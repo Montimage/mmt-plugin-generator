@@ -44,7 +44,7 @@ docker run --rm mmt-plugin:local mmt-plugin --version
 
 ## The dry run
 
-Every pull request to `dev` or `main`, every push to `dev` and every manual
+Every pull request to `main`, every push to `main` and every manual
 run (*Run workflow* on the Actions tab) runs the whole release except
 publishing:
 
@@ -55,7 +55,7 @@ publishing:
    3.10 and 3.14; each installed `mmt-plugin` reports the version and runs
    `generate --check` on every example.
    `build` also runs `tests/check_release_tag.sh` for the tag `vV` on the
-   branch it would come from, and `tests/check_action_pins.sh`, which
+   tip of `main`, and `tests/check_action_pins.sh`, which
    checks that every pinned action SHA is its tag's commit, the publish
    jobs' actions included (a dry run never resolves those).
 3. `container`: the release image on amd64 and arm64, its version label,
@@ -80,9 +80,8 @@ mmt-plugin --version
 
 Only a pushed tag `vV`, where `V` is the version in `pyproject.toml`,
 publishes. The `build` job (`tests/check_release_tag.sh`) refuses any other
-tag, a tag of a final version (no `a`, `b`, `rc` or `.dev` part) whose
-commit is not on `main`, and a tag of a pre-release whose commit is on
-neither `dev` nor `main`. That check runs from the tagged commit's own
+tag and a tag whose commit is not on `main`, final version or pre-release
+(an `a`, `b`, `rc` or `.dev` part). That check runs from the tagged commit's own
 workflow, so it catches mistakes, not someone who can push a tag with a
 changed workflow: only the tag ruleset below does that.
 After `build`, `verify`, `container` and `image-dry-run` pass on that tag:
@@ -134,7 +133,7 @@ No secret is needed: the workflow uses its `GITHUB_TOKEN` and OIDC.
 
 ### Cutting a release
 
-1. On a branch from `dev`, set the version and regenerate the examples
+1. On a branch from `main`, set the version and regenerate the examples
    and the OCI-P project `ocip-plugin/project`, whose `plugin.lock`
    records the generator version (`generate --check` fails on each one
    otherwise; CI's Python job and the release's `verify` job both check
@@ -150,10 +149,9 @@ No secret is needed: the workflow uses its `GITHUB_TOKEN` and OIDC.
    the OCI-P project change only in `plugin.lock`. Run `uv version` with the uv that CI pins
    (`UV_VERSION` in `.github/workflows/release.yml`): a newer uv may also
    raise the `revision` of `uv.lock`. Add the release's section to
-   [`CHANGELOG.md`](../CHANGELOG.md), then open the PR against `dev`.
-   A final version on `dev` keeps the dry run green: it checks the tag
-   against the tip of `main`, where a final release is tagged.
-2. Open the release PR from `dev` to `main` (T5.5); its CI runs the dry run.
+   [`CHANGELOG.md`](../CHANGELOG.md), then open the release PR against `main`;
+   its CI runs the dry run.
+2. Have the maintainer approve the release PR.
 3. Once it is merged, tag the merge commit on `main` and push the tag:
 
    ```sh
@@ -163,8 +161,9 @@ No secret is needed: the workflow uses its `GITHUB_TOKEN` and OIDC.
    ```
 
 4. Approve the `pypi` deployment when the workflow asks.
-5. Set `dev` to the next development version (`uv version 0.2.0.dev0`,
-   then regenerate the examples and the OCI-P project again).
+5. In a PR against `main`, set the next development version
+   (`uv version 0.2.0.dev0`, then regenerate the examples and the OCI-P
+   project again).
 
 ### Verifying a release
 

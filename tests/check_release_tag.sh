@@ -3,16 +3,15 @@
 #
 # Usage: bash tests/check_release_tag.sh TAG VERSION [COMMIT]
 #
-# Run in a git checkout whose refs/remotes/origin/main and
-# refs/remotes/origin/dev are fetched (the release workflow's build job
-# checks out the whole history). COMMIT defaults to HEAD. It passes when:
+# Run in a git checkout whose refs/remotes/origin/main is fetched (the
+# release workflow's build job checks out the whole history). COMMIT
+# defaults to HEAD. It passes when:
 # - TAG is v<VERSION>, VERSION being the package's version;
-# - COMMIT is on origin/main, or VERSION is a PEP 440 pre-release (a, b, rc
-#   or .dev) and COMMIT is on origin/dev or origin/main: a final release
-#   comes from main after the release PR (T5.5), a pre-release may come
-#   from dev, and no release comes from an unmerged branch.
-# It prints `prerelease=true` or `prerelease=false` on stdout (for
-# $GITHUB_OUTPUT) and exits 1 with a FAIL: line otherwise.
+# - COMMIT is on origin/main: every release, final or pre-release, is
+#   tagged on main, and no release comes from an unmerged branch.
+# It prints `prerelease=true` for a PEP 440 pre-release (a, b, rc or .dev)
+# and `prerelease=false` otherwise on stdout (for $GITHUB_OUTPUT), and
+# exits 1 with a FAIL: line otherwise.
 #
 # This check runs from the tagged commit's own workflow, so it only guards
 # against mistakes: the v* tag ruleset of docs/releasing.md is what keeps
@@ -31,23 +30,15 @@ commit="${3:-HEAD}"
 
 if [[ "$version" =~ (a|b|rc|\.dev)[0-9]+ ]]; then
     prerelease=true
-    branches=(main dev)
 else
     prerelease=false
-    branches=(main)
 fi
 
 sha="$(git rev-parse --verify --quiet "$commit^{commit}")" || fail "no commit $commit"
-for branch in "${branches[@]}"; do
-    ref="refs/remotes/origin/$branch"
-    git rev-parse --verify --quiet "$ref" > /dev/null || continue
-    if git merge-base --is-ancestor "$sha" "$ref"; then
-        echo "PASS: $tag releases $version from origin/$branch ($sha)" >&2
-        echo "prerelease=$prerelease"
-        exit 0
-    fi
-done
-if [ "$prerelease" = true ]; then
-    fail "$sha is on neither origin/main nor origin/dev: no release from an unmerged branch"
+ref=refs/remotes/origin/main
+if git rev-parse --verify --quiet "$ref" > /dev/null && git merge-base --is-ancestor "$sha" "$ref"; then
+    echo "PASS: $tag releases $version from origin/main ($sha)" >&2
+    echo "prerelease=$prerelease"
+    exit 0
 fi
-fail "$sha is not on origin/main: a final release is tagged on main"
+fail "$sha is not on origin/main: a release is tagged on main"

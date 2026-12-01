@@ -14,11 +14,12 @@ only warnings were that cyberlab and a Docker server were unavailable
 inside the agent container, so no capture could be recorded). The doctor
 output records mmt-dpi 1.10.2 in `/opt/sdk` and gcc 13.3.0. The recorded
 image was a working-tree build, not a release: its revision label is
-`85b6d21`, the commit just before the Ollama context fix of PR #166
-(`cd4c6c2`, now in `dev`). A working tree can carry uncommitted changes,
-and a local image name can be rebuilt, so neither the label nor the name
-says what every leg really contained. Some legs overlapped on the one GPU
-host, so their durations are evidence of what happened, not benchmarks.
+`85b6d21f38e80d784de40cc85e99f24c1e41e70a`, the commit just before
+the Ollama context fix of PR #166 (`cd4c6c2`, now in `dev`). A working
+tree can carry uncommitted changes, and a local image name can be
+rebuilt, so neither the label nor the name says what every leg really
+contained. Some legs overlapped on the one GPU host, so their durations
+are evidence of what happened, not benchmarks.
 
 The decisive image timeline is:
 
@@ -26,15 +27,15 @@ The decisive image timeline is:
 |---|---|---|
 | 13:16:59 | the direct `new` legs start | before the recorded image build |
 | 13:29:50 | the A/B legs start | before the recorded image build |
-| 14:00:44.813013394 | the current `mmt-plugin-agent:local` on the host is created; local timestamp `2026-11-27T15:00:44.813013394+01:00` | image id `sha256:9a52f3639dbdbdbc5fb03ecbe377c5069cc97cb768e23c32d44bc3ec7e087749`, revision label `85b6d21` |
+| 14:00:44.813013394 | the current `mmt-plugin-agent:local` on the host is created; local timestamp `2026-11-27T15:00:44.813013394+01:00` | image id `sha256:9a52f3639dbdbdbc5fb03ecbe377c5069cc97cb768e23c32d44bc3ec7e087749`, revision label `85b6d21f38e80d784de40cc85e99f24c1e41e70a` |
 | 14:00:45 | eval-vllm starts | after the recorded image build |
 | 14:51:03 | eval-ollama starts | after the recorded image build |
 
-The pre-rebuild legs necessarily used an earlier image or object under
-the same or equivalent local name; its exact contents are not preserved
-in the artifacts. The fixed/unfixed assignment of the A/B legs below is
-as PR #166 records it. The eval legs started after the recorded build,
-and this page does not infer what the earlier image or object contained.
+Each pre-rebuild leg used an earlier image under the same local name
+(`mmt-plugin-agent:local`); the exact contents of that image are not
+preserved in the artifacts. The fixed/unfixed assignment of the A/B legs
+below is as PR #166 records it. The eval legs started after the recorded
+build, and this page does not infer what that earlier image contained.
 
 ## Models
 
@@ -81,8 +82,9 @@ capture evaluation, and judged the drafts with `run_evals.py`. The vLLM leg
 ran 14:00:45-14:30:46 UTC (exit 6); the Ollama leg ran
 14:51:03-17:54:31 UTC (exit 6). The tables below are concise
 transcriptions of the tables it wrote, not byte-verbatim copies: long
-diagnostics are shortened to stable codes or messages. The eval tables
-are attached to the PR body.
+diagnostics are shortened to stable codes or messages.
+The original Markdown files stayed with the host artifacts; the rows
+preserve every case, verdict, status, loop count, duration and pass count.
 
 ### vLLM: `openai:montimage-dgx-spark`
 

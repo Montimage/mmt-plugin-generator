@@ -33,6 +33,10 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   The agent cannot write the skills: its file tools refuse them, it reads a
   read-only copy, and a run that changed them is restored and failed. The
   `Dockerfile`'s `agent` stage (`make agent-image`) is its sandbox.
+- `docs/use-cases/local-models.md`: the DGX Spark local-model agent runs
+  (#163): the vLLM and Ollama setups and context settings, the direct
+  `spec-telem` outcomes, the eval tables and the Ollama context-overflow
+  reproduction; raw run output is not committed.
 - The skill's run modes (#161): unattended runs record each question with
   its recommended answer in `<work>/questions.md` and go on with the safe
   default; every synthetic capture needs leave (the capture question), and

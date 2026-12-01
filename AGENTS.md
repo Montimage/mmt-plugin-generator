@@ -565,6 +565,10 @@ protocol model. A Python rewrite is planned in
   holds the two programs it was measured with, `count.c` (libpcap and
   `libmmt_core`) and `tshark_count.py`; neither runs in CI, and the
   captures are never committed.
+- `docs/use-cases/local-models.md` (#163): the DGX Spark local-model
+  agent runs: the vLLM and Ollama model setups and context settings, the
+  direct `spec-telem` outcomes, the eval tables and the Ollama
+  context-overflow reproduction. Raw run output is not committed.
 - `.github/workflows/ci.yml`: CI on PRs to `dev`/`main` and pushes to `dev`.
   Runs shellcheck on every tracked `*.sh`, the corpus validator, the NDN
   check (the `container` job: `make test-container` on amd64 and arm64,

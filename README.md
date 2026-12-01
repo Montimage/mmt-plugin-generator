@@ -5,6 +5,9 @@
 # MMT plugin generator
 
 [![CI](https://github.com/Montimage/mmt-plugin-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Montimage/mmt-plugin-generator/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Montimage/mmt-plugin-generator)](https://github.com/Montimage/mmt-plugin-generator/releases)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Describe a protocol in `plugin.yaml`, and `mmt-plugin` generates, builds, tests and installs its plugin for the [mmt-dpi](https://github.com/Montimage/mmt-dpi) packet inspection library.
 
@@ -210,6 +213,22 @@ uv run mmt-plugin-agent new --spec spec.md --sdk "$MMT_BASE" --model anthropic:c
 
 Unattended runs write each question to `questions.md` and never wait for input or use `--force`; `--interactive` asks on the terminal. The agent's shell has no isolation of its own: run it in the agent container (`make agent-image`), where the skills are read-only and it is not root. [docs/agent-api.md](docs/agent-api.md) has the install, the container, the models, the run modes, the exit codes and the Python API.
 
+## Project structure
+
+```text
+src/mmt_plugin/          the mmt-plugin CLI: PDL and plugin.yaml readers, semantics, codegen, SDK profiles, commands
+src/mmt_plugin_agent/    mmt-plugin-agent, the headless skill runner (the agent extra)
+skills/                  the mmt-plugin-generator agent skill and its evals
+examples/                18 complete plugin projects
+ocip-plugin/             the Cisco BroadWorks OCI-P plugin and its work folder
+ndn_src/                 the hand-written NDN example plugin
+tests/                   unit tests (tests/unit/), the corpus, frozen Java output, check scripts
+docs/                    user guide, model format and reference, design, architecture, releasing
+assets/logo/             brand assets
+```
+
+[docs/architecture.md](docs/architecture.md) walks through `src/` module by module.
+
 ## Documentation
 
 - [User guide](docs/user-guide.md): installing, a project from `init` to
@@ -226,6 +245,10 @@ Unattended runs write each question to `questions.md` and never wait for input o
   the workflow on two real protocols, and the two plugins against tshark
   on public OCPP captures.
 - [CLI design](docs/design/cli.md): the command contract in full.
+- [Architecture](docs/architecture.md): how a model becomes a loaded
+  plugin, module by module.
+- [Development](docs/development.md): setting up, the checks, the SDK
+  suites, regenerating goldens and examples.
 - [Releasing](docs/releasing.md): the release assets, the dry run and
   how a release is published; the [changelog](CHANGELOG.md) lists what
   each release changed.
@@ -251,8 +274,11 @@ model to `plugin.yaml` (`mmt-plugin import`) and
 ## Development
 
 Pull requests target `main`. [CONTRIBUTING.md](CONTRIBUTING.md) has the
-setup and the checks CI runs, and [`AGENTS.md`](AGENTS.md) the repository's
-layout and checks.
+setup and the checks CI runs, [docs/development.md](docs/development.md) the
+SDK suites and regeneration, and [`AGENTS.md`](AGENTS.md) the repository's
+layout and checks. Please follow the [code of conduct](CODE_OF_CONDUCT.md),
+and report vulnerabilities as [SECURITY.md](SECURITY.md) says, not in a
+public issue.
 
 ### Build and test container
 
@@ -444,3 +470,10 @@ where they are and what replaced them.
 
 Copyright Montimage. Licensed under the [Apache License 2.0](LICENSE), like
 mmt-dpi.
+
+## Acknowledgments
+
+mmt-plugin is developed and maintained by [Montimage](https://www.montimage.eu/)
+and generates plugins for its [mmt-dpi](https://github.com/Montimage/mmt-dpi)
+library. It replaces the 2015 Java generator, whose 16 example models are
+ported in [`examples/`](examples/README.md).

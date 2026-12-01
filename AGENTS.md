@@ -570,6 +570,19 @@ protocol model. A Python rewrite is planned in
   `MMT_BASE` and `CC` from `MMT_GOLDEN_SDK` and `MMT_GOLDEN_CC`; `install`
   blocks (`uv tool install`, into the sandbox) run only with
   `MMT_DOCS_INSTALL=1`. When you change a command, update the docs' blocks.
+  `docs/architecture.md` is the overview of the `src/mmt_plugin` pipeline
+  for contributors: update it when a module is added, moved or renamed.
+  `docs/development.md` is the human contributor guide (setup, the SDK
+  suites, regeneration, the CI jobs): keep its commands in step with
+  "Commands" below.
+- Community files: `CONTRIBUTING.md` (the PR rules, reporting issues,
+  commit messages, what a change must include), `CODE_OF_CONDUCT.md`
+  (Contributor Covenant, contact developer@montimage.eu), `SECURITY.md`
+  (private reports to developer@montimage.eu or GitHub private
+  vulnerability reporting), `.github/ISSUE_TEMPLATE/` (the bug and
+  feature issue forms and `config.yml`) and
+  `.github/PULL_REQUEST_TEMPLATE.md` (the PR checklist; a tracked `*.md`,
+  so the link test checks it: no relative links).
 - `docs/use-cases/websocket-ocpp.md` (#39): the WebSocket and OCPP 1.6-J
   use case: the workflow steps used, both examples against tshark on the
   four captures of Zenodo record 14887131, the answers to the issue's open
@@ -910,3 +923,4 @@ Follow `skills/mmt-plugin-generator/SKILL.md`. In short:
   and no "Generated with ..." footers.
 - Line endings: keep each file's existing ones. `README.md` uses CRLF; check
   with `cat -A <file>` (CRLF lines end in `^M$`) before and after editing.
+- Report vulnerabilities as `SECURITY.md` says; never in a public issue.

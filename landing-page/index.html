@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMT plugin generator: tested mmt-dpi plugins from a YAML model</title>
+<meta name="description" content="Describe a protocol in plugin.yaml, and mmt-plugin generates, builds, tests and installs its plugin for the mmt-dpi packet inspection library.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="index.html"><img src="assets/logo-full-neutral.svg" alt="MMT plugin generator" width="200" height="45"></a>
+    <nav aria-label="Main">
+      <a href="docs.html">Docs</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="https://github.com/Montimage/mmt-plugin-generator">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+  <section class="hero band-dark">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1>Describe a protocol in YAML. Get a tested <span class="nowrap">mmt-dpi</span> plugin.</h1>
+        <p class="lede">A hand-written mmt-dpi plugin can load cleanly and never classify a packet, because mmt-dpi reports neither a plugin file that loads too early nor a duplicate protocol name.</p>
+        <div class="ctas">
+          <a class="btn btn-primary" href="docs.html#install">Install mmt-plugin</a>
+          <a class="btn btn-secondary" href="https://github.com/Montimage/mmt-plugin-generator">View the source on GitHub</a>
+        </div>
+      </div>
+      <div class="hero-proof">
+        <p class="trust">18 example plugin projects build and pass their packet tests in CI, with gcc and clang, on amd64 and arm64.</p>
+        <pre><code>mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2
+mmt-plugin -C quick validate --no-sdk
+mmt-plugin -C quick generate</code></pre>
+        <div class="shot-slot"><mark class="proof">[proof needed — terminal screenshot of mmt-plugin -C quick test passing, to show next to these commands]</mark></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="problem" class="section">
+    <div class="wrap">
+      <h2>mmt-dpi stays silent when a plugin is wrong</h2>
+      <p class="section-lede">The failures that cost the most time are the ones mmt-dpi never reports.</p>
+      <ul class="trio">
+        <li>Your plugin file sorts before <code>libmmt_tcpip.so</code>. mmt-dpi loads it and registers the protocol, and the plugin never classifies a packet.</li>
+        <li>Your protocol name is already taken. <code>register_protocol()</code> still returns success, and every lookup by that name returns the other protocol.</li>
+        <li>You move to mmt-dpi 1.10 and the plugin stops compiling: <code>debug()</code>, <code>log_err()</code>, <code>likely()</code> and <code>unlikely()</code> are private now.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="agitate" class="section band-dark">
+    <div class="wrap">
+      <h2>You find out in traffic, not at build time</h2>
+      <p class="section-lede">None of these breaks the build. They show up later, on a probe.</p>
+      <ul class="trio">
+        <li>A probe runs with a protocol that classifies nothing, and every mmt-security rule that reads its attributes stays quiet.</li>
+        <li>A parser that lays a C struct over packet bytes can read past the end of a truncated packet.</li>
+        <li>The 2015 Java generator does not catch any of this: only 4 of its 16 example models produced code that compiles against mmt-dpi 1.10.2, and it exited 0 either way.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="solution" class="section">
+    <div class="wrap">
+      <h2>One plugin.yaml, checked at every step to an installed plugin</h2>
+      <p class="section-lede">mmt-plugin generates the plugin's C, builds it against the mmt-dpi you target, runs your packet tests and installs it into a prefix you own.</p>
+      <ul class="features">
+        <li><strong>Write the protocol once.</strong> Fields, next-protocol rules and the parent protocol go in <code>plugin.yaml</code>; you write C only for what the model cannot say, in <code>src/&lt;label&gt;_impl.c</code> hooks.</li>
+        <li><strong>Catch the silent failures first.</strong> <code>validate</code> and <code>doctor</code> check ids, names and load order against the SDK headers and the plugins already installed.</li>
+        <li><strong>Prove the decoding.</strong> Packet tests compare each attribute with the value from the protocol's specification, and <code>test --sanitize</code> adds ASan, UBSan and random packets.</li>
+        <li><strong>Start from what you have.</strong> <code>scaffold</code> drafts packet tests and a field skeleton from a pcap, and <code>import</code> converts a PDL v1 model.</li>
+        <li><strong>Script every step.</strong> Each command has <code>--json</code> output and fixed exit codes, for CI and for the agent skill that writes a plugin from a spec.</li>
+      </ul>
+      <p class="why">Generated code compiles with <code>-Wall -Wextra -Werror</code> and loads through <code>init_extraction()</code> in CI, against mmt-dpi 1.10.2 and 1.11.0, with gcc and clang, on amd64 and arm64.</p>
+    </div>
+  </section>
+
+  <section id="how" class="section section-ruled">
+    <div class="wrap">
+      <h2>From a label to an installed plugin</h2>
+      <ol class="steps">
+        <li>Run <code>mmt-plugin init</code> with a label, an id and a parent such as <code>udp:dport=4433</code>.</li>
+        <li>Describe the header in <code>plugin.yaml</code>, then <code>validate</code> and <code>generate</code> the C. No mmt-dpi needed yet.</li>
+        <li>Run <code>test</code>: it builds <code>mmtp_&lt;label&gt;.so</code> against your mmt-dpi and runs the packet tests.</li>
+        <li>Run <code>install</code>: it copies the plugin into a prefix you own and records a manifest.</li>
+      </ol>
+      <a class="btn btn-ink" href="docs.html">Read the getting-started guide</a>
+    </div>
+  </section>
+
+  <section id="proof" class="section section-ruled">
+    <div class="wrap proof-grid">
+      <h2>Tested on real protocols</h2>
+      <blockquote class="quote"><mark class="proof">"[proof needed — a quote from an engineer who shipped a plugin with mmt-plugin: name, role, company]"</mark></blockquote>
+      <div class="case">
+        <p>The WebSocket (RFC 6455) and OCPP 1.6-J example plugins, measured against tshark on four public OCPP captures.</p>
+        <p class="links"><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/use-cases/websocket-ocpp.md">Read the WebSocket and OCPP use case</a><a href="https://github.com/Montimage/mmt-plugin-generator/tree/HEAD/examples">Browse the 18 example projects</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="section section-ruled">
+    <div class="wrap">
+      <h2>FAQ</h2>
+      <dl class="faq">
+        <div><dt>Does it run on macOS or Windows?</dt><dd>No. mmt-plugin needs Linux (amd64 or arm64) and Python 3.10 or later. Each release also ships a container image with mmt-plugin, gcc, clang and mmt-dpi.</dd></div>
+        <div><dt>Do I need mmt-dpi installed to try it?</dt><dd>Not to start. <code>init</code>, <code>validate --no-sdk</code> and <code>generate</code> use the bundled SDK profiles for mmt-dpi 1.10.2 and 1.11.0; <code>build</code>, <code>test</code>, <code>run</code> and <code>install</code> need mmt-dpi 1.10.2 or later in a prefix.</dd></div>
+        <div><dt>Is it on PyPI?</dt><dd>Not yet. Install it from a checkout with <code>uv tool install .</code>, or install the wheel attached to the GitHub release.</dd></div>
+        <div><dt>Does it need root?</dt><dd>No. mmt-plugin never runs sudo; it installs plugins into a prefix you choose, <code>$XDG_DATA_HOME/mmt</code> (<code>~/.local/share/mmt</code>) by default.</dd></div>
+        <div><dt>Can a plugin change a protocol mmt-dpi already ships?</dt><dd>No. A plugin adds a new protocol with its own id and name; mmt-dpi's own dissectors stay as they are.</dd></div>
+        <div><dt>I have models for the old Java generator. Can I keep them?</dt><dd>Yes. <code>mmt-plugin import</code> converts a PDL v1 model to <code>plugin.yaml</code> and warns where the model relied on a Java bug.</dd></div>
+        <div><dt>What does it cost?</dt><dd>Nothing. mmt-plugin is open source under the Apache License 2.0, like mmt-dpi.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="start" class="section band-dark final">
+    <div class="wrap">
+      <h2>Your first plugin project is three commands away</h2>
+      <p class="section-lede">Apache-2.0, no account, and init, validate and generate run without <span class="nowrap">mmt-dpi</span>.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="docs.html#first-run">Create my first plugin project</a>
+        <a class="btn btn-secondary" href="https://github.com/Montimage/mmt-plugin-generator">View the source on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <a class="footer-home" href="index.html">MMT plugin generator</a>
+    <nav aria-label="Footer">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/Montimage/mmt-plugin-generator">GitHub</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

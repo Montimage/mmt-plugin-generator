@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in mmt-plugin, the generated code or the agent does not work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security vulnerabilities go to SECURITY.md
+        (developer@montimage.eu), never in a public issue.
+  - type: textarea
+    id: version
+    attributes:
+      label: mmt-plugin version
+      description: The output of `mmt-plugin --version --json`.
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: sdk
+    attributes:
+      label: mmt-dpi version and SDK profile
+      description: The mmt-dpi version, the SDK profile used, and how mmt-dpi was installed.
+      placeholder: "mmt-dpi 1.10.2 from the Release .deb, extracted into a private prefix; profile 1.10.2"
+  - type: input
+    id: platform
+    attributes:
+      label: OS, architecture and Python version
+      placeholder: "Ubuntu 24.04, arm64, Python 3.12"
+  - type: textarea
+    id: envelope
+    attributes:
+      label: Command and its --json envelope
+      description: The command you ran, with `--json`, and its full output.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: Model or minimal reproduction
+      description: The `plugin.yaml` (or PDL v1 model), or a minimal one that shows the problem.
+      render: yaml
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: Expected and actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: mmt-plugin doctor --json (optional)
+      render: json
+  - type: checkboxes
+    id: not-security
+    attributes:
+      label: Not a security issue
+      options:
+        - label: This is not a security vulnerability (those go to SECURITY.md).
+          required: true

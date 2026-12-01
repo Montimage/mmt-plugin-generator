@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Montimage/mmt-plugin-generator/security/advisories/new
+    about: Report privately (or email developer@montimage.eu); never in a public issue.
+  - name: User guide
+    url: https://github.com/Montimage/mmt-plugin-generator/blob/main/docs/user-guide.md
+    about: Installing, every command, the --json output and exit codes.

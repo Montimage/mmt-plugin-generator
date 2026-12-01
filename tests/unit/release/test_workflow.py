@@ -1,7 +1,7 @@
 """The release workflow publishes only on a pushed ``v*`` tag (plan task T5.3, #30).
 
 ``.github/workflows/release.yml`` runs a dry run on every pull request, push
-to ``dev`` and manual run, and publishes only from its ``publish-*`` jobs.
+to ``main`` and manual run, and publishes only from its ``publish-*`` jobs.
 These tests read it as text (the project has no YAML parser, like
 ``tests/unit/generate/test_ci_matrix.py``) and check what keeps a dry run
 from publishing: no permission at the top level; every job declares its
@@ -126,9 +126,9 @@ def test_the_triggers_run_the_dry_run_and_a_tag_publishes() -> None:
     on = re.search(r"^on:\n(.*?)^\S", _code(_text()), re.MULTILINE | re.DOTALL)
     assert on is not None
     triggers = on.group(1)
-    assert re.search(r"^  pull_request:\n    branches: \[dev, main\]$", triggers, re.MULTILINE)
+    assert re.search(r"^  pull_request:\n    branches: \[main\]$", triggers, re.MULTILINE)
     assert re.search(
-        r"^  push:\n    branches: \[dev\]\n    tags: \['v\*'\]$", triggers, re.MULTILINE
+        r"^  push:\n    branches: \[main\]\n    tags: \['v\*'\]$", triggers, re.MULTILINE
     )
     assert re.search(r"^  workflow_dispatch:$", triggers, re.MULTILINE)
     # No trigger that runs with a write token or secrets for outside code.
@@ -235,7 +235,7 @@ def test_the_dry_run_builds_checks_installs_and_builds_the_image() -> None:
 def test_the_release_tag_must_be_the_package_version() -> None:
     build = _jobs()["build"]
     assert 'bash tests/check_release_tag.sh "${REF#refs/tags/}" "$VERSION"' in build
-    # The whole history, so origin/main and origin/dev are there to check.
+    # The whole history, so origin/main is there to check.
     assert "fetch-depth: 0" in build
 
 

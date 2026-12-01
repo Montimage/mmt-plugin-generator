@@ -8,7 +8,7 @@
 
 # MMT plugin generator
 
-[![CI](https://github.com/Montimage/mmt-plugin-generator/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Montimage/mmt-plugin-generator/actions/workflows/ci.yml)
+[![CI](https://github.com/Montimage/mmt-plugin-generator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Montimage/mmt-plugin-generator/actions/workflows/ci.yml)
 
 Describe a protocol in `plugin.yaml`, and `mmt-plugin` generates, builds, tests and installs its plugin for the [mmt-dpi](https://github.com/Montimage/mmt-dpi) packet inspection library.
 
@@ -255,7 +255,7 @@ model to `plugin.yaml` (`mmt-plugin import`) and
 
 ## Development
 
-Pull requests target `dev`. [CONTRIBUTING.md](CONTRIBUTING.md) has the
+Pull requests target `main`. [CONTRIBUTING.md](CONTRIBUTING.md) has the
 setup and the checks CI runs, and [`AGENTS.md`](AGENTS.md) the repository's
 layout and checks.
 

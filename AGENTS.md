@@ -107,7 +107,7 @@ protocol model. A Python rewrite is planned in
   dependencies from `uv.lock` with hashes, in `/opt/mmt-plugin`);
   `make release-image` builds this checkout's.
 - Packaging and releases (T5.3): `.github/workflows/release.yml` and
-  `docs/releasing.md`. Every PR to `dev`/`main`, push to `dev` and manual
+  `docs/releasing.md`. Every PR to `main`, push to `main` and manual
   run is a dry run: `tests/build_release_assets.sh OUT_DIR` (the wheel, the
   sdist, `mmt-plugin-schemas-<version>.tar.gz` with every
   `src/mmt_plugin/schemas/**/*.json`, and `SHA256SUMS`) checked by
@@ -581,7 +581,7 @@ protocol model. A Python rewrite is planned in
   agent runs: the vLLM and Ollama model setups and context settings, the
   direct `spec-telem` outcomes, the eval tables and the Ollama
   context-overflow reproduction. Raw run output is not committed.
-- `.github/workflows/ci.yml`: CI on PRs to `dev`/`main` and pushes to `dev`.
+- `.github/workflows/ci.yml`: CI on PRs to `main` and pushes to `main`.
   Runs shellcheck on every tracked `*.sh`, the corpus validator, the NDN
   check (the `container` job: `make test-container` on amd64 and arm64,
   the only job that runs `check_ndn_plugin.sh`), the Python
@@ -901,10 +901,10 @@ Follow `skills/mmt-plugin-generator/SKILL.md`. In short:
 
 - Never use `sudo`, and never write to `/opt/mmt`. Install mmt-dpi and
   plugins into a private prefix only.
-- Branches: all plan work happens on `dev`. Fork issue branches from
-  `origin/dev` and open PRs against `dev`, never `main`. `main` only receives
-  `dev` through a release PR approved by the maintainer. Never force-push.
-- PRs into `dev` need an independent review PASS and green CI, and are
+- Branches: fork issue branches from `origin/main` and open PRs against
+  `main`. There is no `dev` branch any more: it was merged into `main` and
+  deleted on 2026-12-01. Never force-push.
+- PRs into `main` need an independent review PASS and green CI, and are
   squash-merged with a hand-written message.
 - Commits and PR bodies carry no AI co-author trailers (`Co-Authored-By: ...`)
   and no "Generated with ..." footers.

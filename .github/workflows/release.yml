@@ -11,8 +11,7 @@ name: Release
 # that lives only in the run. It also checks the tag a release would need
 # (tests/check_release_tag.sh) and every action pin
 # (tests/check_action_pins.sh). That is the dry run: on every pull request
-# to dev or main, every push to dev and every manual run, nothing leaves
-# the run.
+# to main, every push to main and every manual run, nothing leaves the run.
 #
 # Only a pushed v* tag publishes. The publish-* jobs, and only they, hold
 # write permissions, and each one runs only when
@@ -30,9 +29,9 @@ name: Release
 
 on:
   pull_request:
-    branches: [dev, main]
+    branches: [main]
   push:
-    branches: [dev]
+    branches: [main]
     tags: ['v*']
   # A manual run is always a dry run: the publish-* jobs need a tag push.
   workflow_dispatch:
@@ -100,12 +99,10 @@ jobs:
           MMT_REQUIRE_RELEASE_DIST: '1'
         run: uv run pytest -v -rA -p no:cacheprovider tests/unit/release/test_dist.py
       - name: Check the tag
-        # tests/check_release_tag.sh: the tag is v<version>, on main for a
-        # final version, on dev or main for a pre-release. On a tag push it
-        # checks the tagged commit. A dry run only runs it on the tip of the
-        # branch the release would come from, which proves that branch is
-        # fetched and sets prerelease; tests/unit/release/test_release_tag.py
-        # covers the refusals.
+        # tests/check_release_tag.sh: the tag is v<version>, on main. On a
+        # tag push it checks the tagged commit. A dry run only runs it on the
+        # tip of main, which proves main is fetched and sets prerelease;
+        # tests/unit/release/test_release_tag.py covers the refusals.
         id: tag
         env:
           EVENT: ${{ github.event_name }}
@@ -115,10 +112,9 @@ jobs:
           if [ "$EVENT" = push ] && [[ "$REF" == refs/tags/v* ]]; then
             bash tests/check_release_tag.sh "${REF#refs/tags/}" "$VERSION" >> "$GITHUB_OUTPUT"
           else
-            if [[ "$VERSION" =~ (a|b|rc|\.dev)[0-9]+ ]]; then from=dev; else from=main; fi
-            bash tests/check_release_tag.sh "v$VERSION" "$VERSION" "refs/remotes/origin/$from" \
+            bash tests/check_release_tag.sh "v$VERSION" "$VERSION" refs/remotes/origin/main \
               >> "$GITHUB_OUTPUT"
-            echo "dry run ($EVENT): a release of these assets needs the tag v$VERSION on $from"
+            echo "dry run ($EVENT): a release of these assets needs the tag v$VERSION on main"
           fi
           cat "$GITHUB_OUTPUT"
       - name: Check the action pins

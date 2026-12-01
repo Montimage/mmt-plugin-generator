@@ -1,16 +1,15 @@
 # Contributing
 
-## Pull requests target `dev`
+## Pull requests target `main`
 
-Open every pull request against the `dev` branch, not `main`:
+Open every pull request against the `main` branch:
 
-1. Fork your branch from `origin/dev`.
-2. Open the PR with base `dev`.
+1. Fork your branch from `origin/main`.
+2. Open the PR with base `main`.
 3. A PR is merged after an independent review and green CI, as a squash merge
    with a hand-written message.
 
-`main` is the stable branch. It only receives `dev` through a release PR.
-Urgent fixes to `main` are cherry-picked back to `dev`.
+Releases are tagged on `main` ([docs/releasing.md](docs/releasing.md)).
 
 Commit messages and PR bodies must not carry AI co-author trailers or
 "Generated with" footers.

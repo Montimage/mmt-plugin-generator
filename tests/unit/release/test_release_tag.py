@@ -3,9 +3,8 @@
 The release workflow runs it on a tag push, where it is the only check
 between a tag and a publish, and in every dry run on the branch a release
 would come from. Here it runs in a scratch repository whose
-``refs/remotes/origin/main`` and ``refs/remotes/origin/dev`` are set by hand:
-``main`` <- ``dev`` <- ``feature``, so ``dev`` holds ``main`` and the feature
-commit is on neither.
+``refs/remotes/origin/main`` is set by hand: ``main`` <- ``feature``, so the
+feature commit is not on ``main``.
 """
 
 from __future__ import annotations
@@ -46,11 +45,10 @@ def repo(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("tagrepo")
     _git(path, "init", "-q")
     commits = {}
-    for name in ("main", "dev", "feature"):
+    for name in ("main", "feature"):
         _git(path, "commit", "-q", "--allow-empty", "-m", name)
         commits[name] = _git(path, "rev-parse", "HEAD")
     _git(path, "update-ref", "refs/remotes/origin/main", commits["main"])
-    _git(path, "update-ref", "refs/remotes/origin/dev", commits["dev"])
     for name, sha in commits.items():
         _git(path, "tag", f"at-{name}", sha)
     return path
@@ -68,10 +66,9 @@ def _check(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         ("v0.1.0", "0.1.0", "at-main", "false"),
         ("v1.2.3.post1", "1.2.3.post1", "at-main", "false"),
         ("v0.1.0rc1", "0.1.0rc1", "at-main", "true"),
-        ("v0.1.0rc1", "0.1.0rc1", "at-dev", "true"),
-        ("v0.2.0.dev0", "0.2.0.dev0", "at-dev", "true"),
-        ("v0.2.0a1", "0.2.0a1", "at-dev", "true"),
-        ("v0.2.0b3", "0.2.0b3", "at-dev", "true"),
+        ("v0.2.0.dev0", "0.2.0.dev0", "at-main", "true"),
+        ("v0.2.0a1", "0.2.0a1", "at-main", "true"),
+        ("v0.2.0b3", "0.2.0b3", "at-main", "true"),
     ],
 )
 def test_a_tag_may_release(
@@ -89,9 +86,9 @@ def test_a_tag_may_release(
         ("v0.1.1", "0.1.0", "at-main", "the tag v0.1.1 is not v0.1.0"),
         ("0.1.0", "0.1.0", "at-main", "the tag 0.1.0 is not v0.1.0"),
         ("v0.1.0", "", "at-main", "empty version"),
-        ("v0.1.0", "0.1.0", "at-dev", "is not on origin/main"),
         ("v0.1.0", "0.1.0", "at-feature", "is not on origin/main"),
-        ("v0.1.0rc1", "0.1.0rc1", "at-feature", "on neither origin/main nor origin/dev"),
+        ("v0.1.0rc1", "0.1.0rc1", "at-feature", "is not on origin/main"),
+        ("v0.2.0.dev0", "0.2.0.dev0", "at-feature", "is not on origin/main"),
         ("v0.1.0", "0.1.0", "no-such-ref", "no commit no-such-ref"),
     ],
 )

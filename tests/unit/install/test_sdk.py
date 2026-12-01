@@ -133,6 +133,8 @@ def test_a_plugin_installed_at_the_default_prefix_loads(
     code, doc = _json(capsys, "doctor", "--sdk", str(sdk_path), "--cc", cc, "--model", "model.pdl")
     assert code == 0, doc["error"]
     checks = {c["id"]: c["status"] for c in doc["result"]["checks"]}
+    # A PDL model has no plugins:, so no manifest names a plugin parent.
+    assert checks.pop("plugin-parents") == "skip", doc["result"]["checks"]
     assert checks == dict.fromkeys(checks, "pass"), doc["result"]["checks"]
     assert doc["result"]["plugin_dirs"]["install"]["scanned"] is True
 

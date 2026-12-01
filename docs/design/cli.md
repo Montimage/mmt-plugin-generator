@@ -164,7 +164,7 @@ Stages `build` (as `test`), `runner` and `capture`. The runner (`mmt_plugin.capt
 Both read/write the manifest `<prefix>/plugins/.mmt-plugin/<label>.json` (files, sha256, tool version). `uninstall` removes only files listed there whose hash still matches; a modified file is kept and is exit 7 unless `--force`. Uninstalling something not installed: exit 0, `result.removed: []`, warning `state.not-installed`.
 
 ### `doctor`
-Options: `--sdk`, `--prefix`/`--system`, `--cc`. Runs inside or outside a project. Checks: Python, compiler and version, SDK prefix/version/profile (and where each came from), plugin directories, load order of the installed plugins, id/name clashes among them (and with this project's model when run in one). Exit 0 when nothing fails (warnings allowed), 4 otherwise.
+Options: `--sdk`, `--prefix`/`--system`, `--cc`. Runs inside or outside a project. Checks: Python, compiler and version, SDK prefix/version/profile (and where each came from), plugin directories, load order of the installed plugins, id/name clashes among them (and with this project's model when run in one), and the plugin parents each installed plugin needs that are missing from its directory (#170). Exit 0 when nothing fails (warnings allowed), 4 otherwise.
 
 ### `scaffold --from-pcap PCAP --parent SELECTOR` (T4.1)
 Options: `--max-packets N` (default 20), `--skip-until HEX` (a `tcp` parent only, #102), `--tshark`, `--protocol NAME` and `--decode-as RULE` (repeatable; both with `--tshark` only, #125), `--tests-dir DIR` (default `<project>/tests/`), `--dry-run`, `--force`; `--model MODEL` and `--model-format` (#26: the label and the id, default `<project>/plugin.yaml`). Writes packet tests and `plugin.proposed.yaml`; never edits `plugin.yaml`. A malformed pcap is exit 3; with `--tshark`, no tshark on `PATH` is exit 4 (`sdk.tshark-not-found`) and no dissector for the payloads exit 3 (`model.no-dissector`).
@@ -266,7 +266,7 @@ One JSON document on stdout, UTF-8, keys in schema order, ending in one newline.
 | run | `model`, `profile`, `build_dir`, `capture: {path, format, linktype}`, `dry_run`, `stages`, `plugins`, `summary: {frames, processed, skipped, classified}`, `protocols: [{name, id, packets, attributes: [{id, name, type, packets}]}]`, `paths: [{path, ids, packets}]`, `paths_other`, `stats: {elapsed_ms, frames_per_second}` (#103) |
 | install | `prefix`, `manifest`, `files: [{path, action, sha256}]` (#21 adds `model`, `label`, `protocol`, `build`, `dry_run`) |
 | uninstall | `prefix`, `removed`, `kept`, `missing` (#21 adds `label`, `manifest`, `dry_run`) |
-| doctor | `checks: [{id, status, detail}]`, `toolchain`, `plugin_dirs`, `load_order`, `clashes` |
+| doctor | `checks: [{id, status, detail}]`, `toolchain`, `plugin_dirs`, `load_order`, `clashes`, `missing_parents` (#170) |
 | scaffold | `pcap`, `parent`, `files: [{path, action}]`, `skeleton` (#26 adds `format`, `model`, `protocol`, `packets`, `proposed`, `tests_dir`, `dry_run`, `files[].sha256`) |
 | completion | `shell`, `script` |
 

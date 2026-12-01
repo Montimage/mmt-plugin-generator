@@ -597,9 +597,8 @@ class DoctorCommand:
             first = missing[0]
             error = CliError(
                 "sdk.parent-not-installed",
-                f"{_plural(len(missing), 'installed plugin')} need a plugin that is not"
-                f" installed next to it (first: {first['label']} needs"
-                f" {', '.join(first['missing'])})",
+                f"plugin parents not installed next to {_plural(len(missing), 'installed plugin')}"
+                f" (first: {first['label']} needs {', '.join(first['missing'])})",
                 "install each missing plugin into the same prefix, or uninstall the plugin"
                 " that needs it",
             )
@@ -608,7 +607,7 @@ class DoctorCommand:
             run.add(
                 "plugin-parents",
                 "pass",
-                f"the plugins {_plural(needing, 'installed plugin')} need are installed",
+                f"every plugin parent of {_plural(needing, 'installed plugin')} is installed",
             )
         else:
             run.add("plugin-parents", "skip", "no installed plugin names a plugin parent")

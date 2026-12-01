@@ -14,7 +14,9 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   (exit 0) about each plugin that `plugins:` names, or that those
   projects name, that is not in `<prefix>/plugins/`; the hint is that
   project's `install` command. It records them in the install manifest's
-  new optional key `plugins`, which is written only when there are some.
+  new optional key `plugins`, which is written only when there are some
+  (`manifest_version` stays 1; mmt-plugin 0.1.0 refuses a manifest with
+  that key as `state.invalid-manifest`).
   `doctor` has an eleventh check, `plugin-parents`, which fails (exit 4)
   for every installed plugin whose parents are missing from its plugin
   directory and lists them in `result.missing_parents`. `install` now

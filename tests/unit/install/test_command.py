@@ -399,10 +399,18 @@ def yaml_project(project: Path, tmp_path: Path) -> Path:
     assert generation is not None, error
     impl = scaffold(generation, choice.profile)
     (project / impl.path).write_text(impl.text)
+    # ../parent names ../grand, so the plugin needs both, the grandparent first.
+    base = YAML.split("plugins:")[0]
     parent = tmp_path / "parent"
     parent.mkdir()
     (parent / "plugin.yaml").write_text(
-        YAML.split("plugins:")[0].replace("fakeproto", "parentproto").replace("991", "992")
+        base.replace("fakeproto", "parentproto").replace("991", "992")
+        + 'plugins:\n  - "../grand"\n'
+    )
+    grand = tmp_path / "grand"
+    grand.mkdir()
+    (grand / "plugin.yaml").write_text(
+        base.replace("fakeproto", "grandproto").replace("991", "993")
     )
     (tmp_path / "libs").mkdir()
     (tmp_path / "libs" / "mmtp_extra.so").write_text("")
@@ -429,14 +437,15 @@ def test_install_warns_about_plugin_parents_not_installed(
     code, doc = install_yaml("--prefix", str(prefix), "--dry-run")
     assert code == 0, doc["error"]
     warned = [d for d in doc["diagnostics"] if d["code"] == "sdk.parent-not-installed"]
-    assert [d["severity"] for d in warned] == ["warning", "warning"]
-    assert "mmtp_parentproto.so" in warned[0]["message"]
-    assert warned[0]["hint"] == (
+    assert [d["severity"] for d in warned] == ["warning"] * 3
+    assert "mmtp_grandproto.so" in warned[0]["message"]  # named by ../parent
+    assert "mmtp_parentproto.so" in warned[1]["message"]
+    assert warned[1]["hint"] == (
         f"install it into the same prefix: mmt-plugin -C {(tmp_path / 'parent').as_posix()}"
         f" install --prefix {prefix.as_posix()}"
     )
-    assert "mmtp_extra.so" in warned[1]["message"]
-    assert warned[1]["hint"] == (
+    assert "mmtp_extra.so" in warned[2]["message"]
+    assert warned[2]["hint"] == (
         f"copy {(tmp_path / 'libs' / 'mmtp_extra.so').as_posix()} into"
         f" {(prefix / 'plugins').as_posix()}"
     )
@@ -444,19 +453,34 @@ def test_install_warns_about_plugin_parents_not_installed(
 
     code, doc = install_yaml("--prefix", str(prefix))
     assert code == 0, doc["error"]
-    assert len([d for d in doc["diagnostics"] if d["code"] == "sdk.parent-not-installed"]) == 2
+    assert len([d for d in doc["diagnostics"] if d["code"] == "sdk.parent-not-installed"]) == 3
     manifest = _manifest(prefix / "plugins")
     Draft202012Validator(manifest_module.load_schema()).validate(manifest)
-    assert manifest["plugins"] == ["mmtp_parentproto.so", "mmtp_extra.so"]
+    assert manifest["plugins"] == ["mmtp_grandproto.so", "mmtp_parentproto.so", "mmtp_extra.so"]
     assert read_manifest(prefix / "plugins" / ".mmt-plugin" / "fakeproto.json") is not None
 
     # Installed next to it: no warning, the manifest unchanged.
-    (prefix / "plugins" / "mmtp_parentproto.so").write_text("")
-    (prefix / "plugins" / "mmtp_extra.so").write_text("")
+    for name in ("mmtp_grandproto.so", "mmtp_parentproto.so", "mmtp_extra.so"):
+        (prefix / "plugins" / name).write_text("")
     code, doc = install_yaml("--prefix", str(prefix))
     assert code == 0
     assert "sdk.parent-not-installed" not in [d["code"] for d in doc["diagnostics"]]
     assert doc["result"]["manifest"]["action"] == "unchanged"
+
+
+def test_uninstall_keeps_the_plugins_of_a_manifest_it_rewrites(
+    yaml_project: Path, install_yaml: Run, uninstall: Run, tmp_path: Path
+) -> None:
+    prefix = tmp_path / "pfx"
+    assert install_yaml("--prefix", str(prefix))[0] == 0
+    (prefix / "plugins" / SO).write_text("changed")
+    code, doc = uninstall("fakeproto", "--prefix", str(prefix))
+    assert code == 7, doc["error"]
+    assert _manifest(prefix / "plugins")["plugins"] == [
+        "mmtp_grandproto.so",
+        "mmtp_parentproto.so",
+        "mmtp_extra.so",
+    ]
 
 
 def test_install_refuses_a_plugins_entry_it_cannot_use(

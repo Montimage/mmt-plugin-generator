@@ -283,7 +283,31 @@ def test_an_installed_plugin_whose_plugin_parent_is_missing_fails(
     assert code == 0, doc["error"]
     assert _checks(doc)["plugin-parents"] == (
         "pass",
-        "the plugins 1 installed plugin need are installed",
+        "every plugin parent of 1 installed plugin is installed",
+    )
+
+
+def test_plugin_parents_are_checked_in_each_manifest_s_own_directory(
+    doctor: Run, sdk: Path, tmp_path: Path
+) -> None:
+    # A manifest in the install prefix (not scanned) is checked against the
+    # prefix's files, not the scanned directory's.
+    prefix = tmp_path / "pfx"
+    _install(prefix / "plugins", "child", 991, needs=("mmtp_parent.so",))
+    _install(sdk / "plugins", "parent", 992)  # in the scanned directory only
+    code, doc = doctor("--prefix", str(prefix))
+    assert code == 4
+    assert doc["result"]["missing_parents"] == [
+        {
+            "label": "child",
+            "directory": str(prefix / "plugins"),
+            "manifest": str(prefix / "plugins" / ".mmt-plugin" / "child.json"),
+            "missing": ["mmtp_parent.so"],
+        }
+    ]
+    assert doc["error"]["message"].startswith(
+        "1 check failed: plugin-parents (plugin parents not installed next to 1 installed"
+        " plugin (first: child needs mmtp_parent.so))"
     )
 
 

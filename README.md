@@ -1,9 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-full-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/logo/logo-full.svg">
-    <img src="assets/logo/logo-full.svg" alt="MMT Plugin Generator" width="360">
-  </picture>
+  <img src="assets/logo/logo-full-neutral.svg" alt="MMT Plugin Generator" width="360">
 </p>
 
 # MMT plugin generator

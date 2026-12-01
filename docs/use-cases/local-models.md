@@ -8,24 +8,48 @@ tables, and the Ollama context-overflow reproduction. The raw work folders
 and command journals stayed on the host (`/home/montimage/i163`); as with
 every agent run, they are evidence inputs, not files to commit.
 
-The runs were made on 2026-11-27 on the aarch64 host, in the agent image
-with mmt-dpi 1.10.2 in `/opt/sdk` and gcc 13.3.0. `mmt-plugin-agent doctor`
-passed for both models (the only warnings were that cyberlab and a Docker
-server were unavailable inside the agent container, so no capture could be
-recorded). The image was a working-tree build, not a release: its revision
-label is `85b6d21`, the commit just before the Ollama context fix of
-PR #166 (`cd4c6c2`, now in `dev`). A working tree can carry uncommitted
-changes, so the label alone does not say what a leg's image really
-contained; the fixed and unfixed assignment of the A/B legs below is as
-PR #166 records it. Some legs overlapped on the one GPU host, so their
-durations are evidence of what happened, not benchmarks.
+The runs were made on 2026-11-27 on the aarch64 host, in locally built
+agent containers. `mmt-plugin-agent doctor` passed for both models (the
+only warnings were that cyberlab and a Docker server were unavailable
+inside the agent container, so no capture could be recorded). The doctor
+output records mmt-dpi 1.10.2 in `/opt/sdk` and gcc 13.3.0. The recorded
+image was a working-tree build, not a release: its revision label is
+`85b6d21`, the commit just before the Ollama context fix of PR #166
+(`cd4c6c2`, now in `dev`). A working tree can carry uncommitted changes,
+and a local image name can be rebuilt, so neither the label nor the name
+says what every leg really contained. Some legs overlapped on the one GPU
+host, so their durations are evidence of what happened, not benchmarks.
+
+The decisive image timeline is:
+
+| UTC time | Object or leg | Provenance |
+|---|---|---|
+| 13:16:59 | the direct `new` legs start | before the recorded image build |
+| 13:29:50 | the A/B legs start | before the recorded image build |
+| 14:00:44.813013394 | the current `mmt-plugin-agent:local` on the host is created; local timestamp `2026-11-27T15:00:44.813013394+01:00` | image id `sha256:9a52f3639dbdbdbc5fb03ecbe377c5069cc97cb768e23c32d44bc3ec7e087749`, revision label `85b6d21` |
+| 14:00:45 | eval-vllm starts | after the recorded image build |
+| 14:51:03 | eval-ollama starts | after the recorded image build |
+
+The pre-rebuild legs necessarily used an earlier image or object under
+the same or equivalent local name; its exact contents are not preserved
+in the artifacts. The fixed/unfixed assignment of the A/B legs below is
+as PR #166 records it. The eval legs started after the recorded build,
+and this page does not infer what the earlier image or object contained.
 
 ## Models
 
 | Agent model | Serving | Size | Context setting |
 |---|---|---|---|
-| `openai:montimage-dgx-spark` | vLLM serving `unsloth/Qwen3.6-35B-A3B-NVFP4` (NVFP4) | 26 529 057 636 bytes (24.71 GiB) in the Hugging Face cache | server `--max-model-len 262144`; the OpenAI-compatible client has no separate `num_ctx` |
+| `openai:montimage-dgx-spark` | vLLM serving `unsloth/Qwen3.6-35B-A3B-NVFP4` (NVFP4) | 26 529 057 636 bytes (24.71 GiB) in the Hugging Face cache | server `--max-model-len 262144`; no client `num_ctx`; the agent-side trigger is described below |
 | `ollama:nimble:latest` | Ollama, qwen35 family, 9.0B parameters, Q8_0 | 9 527 502 277 bytes (8.87 GiB) | model metadata `context_length` 262144; the harness ran with `num_ctx` 65536 |
+
+For this OpenAI-compatible vLLM run,
+`init_chat_model('openai:montimage-dgx-spark')` with
+`OPENAI_API_KEY=unused` yields a ChatOpenAI whose profile is `None`,
+and the agent sets `max_input_tokens` only for `ollama:` models. This run
+therefore had no profiled `max_input_tokens`: deepagents' effective
+summarization trigger was the 170000-token fallback (keep 6 messages),
+below the server's `max_model_len` 262144.
 
 Inside the agent container the endpoints were
 `http://host.docker.internal:8001/v1` for vLLM and
@@ -55,7 +79,10 @@ The eval harness ran each model over the four cases of
 `skills/mmt-plugin-generator/evals/cases/`, unattended and without the
 capture evaluation, and judged the drafts with `run_evals.py`. The vLLM leg
 ran 14:00:45-14:30:46 UTC (exit 6); the Ollama leg ran
-14:51:03-17:54:31 UTC (exit 6). These are the tables it wrote.
+14:51:03-17:54:31 UTC (exit 6). The tables below are concise
+transcriptions of the tables it wrote, not byte-verbatim copies: long
+diagnostics are shortened to stable codes or messages. The eval tables
+are attached to the PR body.
 
 ### vLLM: `openai:montimage-dgx-spark`
 

@@ -326,8 +326,11 @@ protocol model. A Python rewrite is planned in
   `mmt-plugin doctor` reports the checks `python`, `compiler`, `sdk`,
   `sdk-profile`, `plugin-dir` (what mmt-dpi scans,
   `sdk/registry.py:scanned_plugin_dir`), `install-dir` (whether it is the
-  prefix's), `load-order`, `registry`, `project` and `clashes` (among the
-  installed manifests and the project's model); exit 4 when one fails.
+  prefix's), `load-order`, `registry`, `project`, `clashes` (among the
+  installed manifests and the project's model) and `plugin-parents` (#170:
+  each manifest's `plugins`, the plugins it needs, in its directory); exit 4
+  when one fails. `install` records a model's `plugins:` (resolved) in the
+  manifest and warns `sdk.parent-not-installed` for each not in the prefix.
   Tests in `tests/unit/install/`: `test_command.py`, `test_doctor.py` and
   `test_manifest.py` with build's fakes, every write in a temporary prefix
   (`--system` is pointed at one), and `test_sdk.py`, the load test at the

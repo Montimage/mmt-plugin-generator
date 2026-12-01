@@ -9,6 +9,18 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- `mmt-plugin install` and `doctor` check a plugin's plugin parents
+  (#170). `install` warns with the new code `sdk.parent-not-installed`
+  (exit 0) about each plugin that `plugins:` names, or that those
+  projects name, that is not in `<prefix>/plugins/`; the hint is that
+  project's `install` command. It records them in the install manifest's
+  new optional key `plugins`, which is written only when there are some
+  (`manifest_version` stays 1; mmt-plugin 0.1.0 refuses a manifest with
+  that key as `state.invalid-manifest`).
+  `doctor` has an eleventh check, `plugin-parents`, which fails (exit 4)
+  for every installed plugin whose parents are missing from its plugin
+  directory and lists them in `result.missing_parents`.
+
 - SDK profile 1.11.0 (#167): mmt-dpi v1.11.0's headers, checked in CI with
   gcc and clang and against its run-time registry; the generated-code
   matrix runs v1.10.2 (oldest) and v1.11.0 (newest). With no SDK and no
@@ -67,6 +79,11 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   ends (`<parent>`).
 
 ### Changed
+
+- `mmt-plugin install` refuses an entry of `plugin.yaml`'s `plugins:`
+  that it cannot use, with `model.bad-plugin` (exit 3), as `validate` and
+  `test` do (#170): it resolves the list to record and check the plugin
+  parents.
 
 - `mmt-plugin validate`'s `load-order` (#167): with a profile that has
   `register_classification_function_with_parent_protocol_deferred()`

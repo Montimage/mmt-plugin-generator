@@ -18,7 +18,12 @@ the tool never uses sudo, and a prefix it cannot write is
    installed is a no-op; a different file the manifest does not list is
    ``state.exists`` and one changed since it was installed
    ``state.installed-modified`` (exit 7), both replaced only with
-   ``--force``.
+   ``--force``. Every plugin the model needs loaded with it (plugin.yaml's
+   ``plugins``, and the ones those projects name: ``mmt_plugin.plugins``)
+   that is not in ``<prefix>/plugins`` is the warning
+   ``sdk.parent-not-installed`` (#170), whose hint installs it; the
+   manifest records them all (``plugins``), for ``doctor``. An entry
+   of ``plugins`` that cannot be used is ``model.bad-plugin`` (exit 3).
 
 ``uninstall`` removes the files the label's manifest lists whose sha256 is
 still the recorded one, then the manifest. A changed file is kept, with
@@ -36,6 +41,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import shlex
 import stat
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -46,7 +52,15 @@ from mmt_plugin import __version__
 from mmt_plugin.commands import Context, Outcome, Subparsers
 from mmt_plugin.commands.build import BuildCommand
 from mmt_plugin.commands.generate import DEFAULT_OUTPUT, make_generation
-from mmt_plugin.commands.modelio import FORMATS, absolute, read_model, show_path
+from mmt_plugin.commands.modelio import (
+    FORMATS,
+    ModelInput,
+    absolute,
+    named_plugins,
+    parse_model,
+    read_model,
+    show_path,
+)
 from mmt_plugin.commands.validate import collations, load_order, plugin_file
 from mmt_plugin.diagnostics import CliError, Diagnostic, Related, Severity
 from mmt_plugin.exitcodes import ExitCode
@@ -66,6 +80,7 @@ from mmt_plugin.manifest import (
     read_manifests,
     resolve_prefix,
 )
+from mmt_plugin.plugins import NamedPlugin, PluginError
 from mmt_plugin.sdk.detect import DEFAULT_PREFIX
 from mmt_plugin.sdk.resolve import ENV_PROFILE, resolve_profile
 from mmt_plugin.ui import style
@@ -335,11 +350,26 @@ class InstallCommand:
             return outcome(error)
         label = generation.label.lower()
         protocol = {"id": generation.proto_id, "name": generation.name}
+        try:
+            named = _named_plugins(args.model, model, project)
+        except PluginError as exc:
+            run.diagnostics.append(exc.diagnostic)
+            return outcome(
+                CliError("model.bad-plugin", exc.diagnostic.message, exc.diagnostic.hint)
+            )
         artifact = built.result["artifact"]
         data = None if artifact is None else (project / artifact["path"]).read_bytes()
         return outcome(
             self._install(
-                args, project, prefix, label, generation.proto_id, generation.name, data, run
+                args,
+                project,
+                prefix,
+                label,
+                generation.proto_id,
+                generation.name,
+                data,
+                run,
+                named,
             )
         )
 
@@ -353,9 +383,10 @@ class InstallCommand:
         name: str,
         data: bytes | None,
         run: _Install,
+        named: Sequence[NamedPlugin] = (),
     ) -> CliError | None:
         """The ``install`` stage; ``data`` is the plugin, ``None`` when a dry
-        run has not built it."""
+        run has not built it, ``named`` the plugins it needs loaded with it."""
         file_name = plugin_file(label)
         ok, detail = load_order(file_name, collations())
         if not ok:
@@ -367,6 +398,7 @@ class InstallCommand:
         error = self._clashes(prefix, label, proto_id, name, run)
         if error is not None:
             return error
+        self._parents(prefix, project, named, run)
 
         plugins = prefix.plugins
         target = plugins / file_name
@@ -411,7 +443,12 @@ class InstallCommand:
             {"path": show_path(target, project), "action": written.action.value, "sha256": new_sha}
         ]
         manifest = Manifest(
-            __version__, label, proto_id, name, (InstalledFile(file_name, written.sha256),)
+            __version__,
+            label,
+            proto_id,
+            name,
+            (InstalledFile(file_name, written.sha256),),
+            tuple(dict.fromkeys(p.plugin.name for p in named)),
         )
         recorded = write_atomic(
             mpath, manifest.dumps(), dry_run=bool(args.dry_run), replace_link=True
@@ -476,6 +513,45 @@ class InstallCommand:
             "fix the model, or uninstall the other plugin first",
         )
 
+    def _parents(
+        self,
+        prefix: InstallPrefix,
+        project: Path,
+        named: Sequence[NamedPlugin],
+        run: _Install,
+    ) -> None:
+        """Warn about each plugin the model needs loaded with it that is not
+        in ``<prefix>/plugins`` (#170): mmt-dpi registers no protocol for a
+        missing parent, and with the deferred registration of mmt-dpi
+        1.11.0 ``init_extraction()`` then fails for every plugin."""
+        plugins = prefix.plugins
+        for plugin in named:
+            file_name = plugin.plugin.name
+            if (plugins / file_name).exists():
+                continue
+            if plugin.project is not None:
+                hint = (
+                    f"install it into the same prefix: mmt-plugin -C"
+                    f" {shlex.quote(show_path(plugin.project, project))} install --prefix"
+                    f" {shlex.quote(prefix.path.as_posix())}"
+                )
+            else:
+                hint = (
+                    f"copy {shlex.quote(show_path(plugin.plugin, project))} into"
+                    f" {shlex.quote(plugins.as_posix())}"
+                )
+            run.diagnostics.append(
+                Diagnostic(
+                    Severity.WARNING,
+                    "sdk.parent-not-installed",
+                    f"{file_name}, a plugin this one needs loaded with it (plugins:), is not"
+                    f" installed in {plugins.as_posix()}: mmt-dpi registers no parent protocol"
+                    " for it, and on mmt-dpi 1.11.0 a deferred parent that is never registered"
+                    " makes init_extraction() fail",
+                    hint=hint,
+                )
+            )
+
     def _check_target(
         self,
         args: argparse.Namespace,
@@ -518,6 +594,15 @@ class InstallCommand:
             f"{shown} changed since it was installed (its sha256 is not the manifest's)",
             "install with --force to replace it",
         )
+
+
+def _named_plugins(given: str | None, model: ModelInput, project: Path) -> list[NamedPlugin]:
+    """The plugins the model needs loaded with it, in load order
+    (``modelio.named_plugins``); none for a PDL v1 model. Raises
+    ``PluginError`` for an entry of ``plugins`` that cannot be used."""
+    if model.format != "yaml":
+        return []
+    return named_plugins(parse_model(model), given, project)
 
 
 def _install_view(label: str, result: Mapping[str, Any], st: StreamStyle) -> str:
@@ -701,6 +786,7 @@ class UninstallCommand:
                     manifest.proto_id,
                     manifest.name,
                     tuple(remaining),
+                    manifest.plugins,
                 )
                 write_atomic(mpath, rest.dumps(), replace_link=True)
             else:

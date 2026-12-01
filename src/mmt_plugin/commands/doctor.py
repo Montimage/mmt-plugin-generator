@@ -18,7 +18,10 @@ or outside a project, as checks with a stable ``id``, each ``pass``,
   directory, ``mmt_plugin.sdk.registry``), ``project`` (the project's model,
   ``--model`` or ``<project>/plugin.yaml``) and ``clashes`` (no two installed
   plugins, from their install manifests, nor one of them and the project's
-  model, register the same id or name).
+  model, register the same id or name) and ``plugin-parents`` (#170: every
+  plugin an installed manifest needs loaded with it, its ``plugins``, is in
+  the manifest's plugin directory; ``sdk.parent-not-installed`` names each
+  missing one).
 
 Exit 0 when no check fails (warnings allowed), 4 otherwise, with the first
 failing check's code. Nothing is written.
@@ -70,7 +73,7 @@ SECTIONS: tuple[tuple[str, ...], ...] = (
     ("python", "compiler"),
     ("sdk", "sdk-profile"),
     ("plugin-dir", "install-dir"),
-    ("load-order", "registry", "project", "clashes"),
+    ("load-order", "registry", "project", "clashes", "plugin-parents"),
 )
 CHECKS = tuple(c for section in SECTIONS for c in section)
 _BORDERS = (
@@ -209,6 +212,7 @@ class DoctorCommand:
         self._registry(sdk, choice, scanned, env, run)
         project_proto = self._project(args, project, choice, run)
         clashes = self._clashes(dirs, project_proto, project, run)
+        missing_parents = self._parents(dirs, project, run)
 
         checks = [c.to_json() for c in run.checks]
         result = {
@@ -217,6 +221,7 @@ class DoctorCommand:
             "plugin_dirs": plugin_dirs,
             "load_order": orders,
             "clashes": clashes,
+            "missing_parents": missing_parents,
         }
         failing = [c for c in run.checks if c.error is not None]
         error = None
@@ -551,6 +556,62 @@ class DoctorCommand:
         else:
             run.add("clashes", "skip", "no plugin installed by mmt-plugin")
         return clashes
+
+    def _parents(self, dirs: Sequence[str], project: Path, run: _Run) -> list[dict[str, Any]]:
+        """The ``plugin-parents`` check: each installed manifest's
+        ``plugins`` (the plugins it needs loaded with it) against the
+        files of its own plugin directory, the one mmt-dpi loads it from."""
+        missing: list[dict[str, Any]] = []
+        needing = 0
+        for directory in dirs:
+            manifests, _ = read_manifests(Path(directory))  # clashes warns about the rest
+            for m in manifests:
+                if not m.plugins:
+                    continue
+                needing += 1
+                absent = [p for p in m.plugins if not os.path.exists(os.path.join(directory, p))]
+                if not absent:
+                    continue
+                where = show_path(manifest_path(Path(directory), m.label), project)
+                missing.append(
+                    {
+                        "label": m.label,
+                        "directory": directory,
+                        "manifest": where,
+                        "missing": absent,
+                    }
+                )
+                for name in absent:
+                    run.diagnostics.append(
+                        Diagnostic(
+                            Severity.ERROR,
+                            "sdk.parent-not-installed",
+                            f"{m.label} ({where}) needs {name} loaded with it, and {directory}"
+                            f" has no {name}: its parent protocol is not registered, and on"
+                            " mmt-dpi 1.11.0 init_extraction() fails",
+                            hint=f"install {name}'s project into the same prefix (mmt-plugin"
+                            f" install --prefix), or uninstall {m.label}",
+                        )
+                    )
+        if missing:
+            first = missing[0]
+            error = CliError(
+                "sdk.parent-not-installed",
+                f"plugin parents not installed next to {_plural(len(missing), 'installed plugin')}"
+                f" (first: {first['label']} needs {', '.join(first['missing'])})",
+                "install each missing plugin into the same prefix, or uninstall the plugin"
+                " that needs it",
+            )
+            run.add("plugin-parents", "fail", error.message, error)
+        elif needing:
+            run.add(
+                "plugin-parents",
+                "pass",
+                f"every plugin parent of {_plural(needing, 'installed plugin')} is installed",
+            )
+        else:
+            run.add("plugin-parents", "skip", "no installed plugin names a plugin parent")
+        return missing
 
 
 def _view(checks: Sequence[Mapping[str, str]], st: StreamStyle) -> str:

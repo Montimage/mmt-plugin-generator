@@ -97,9 +97,9 @@ from mmt_plugin.commands.build import (
 from mmt_plugin.commands.generate import make_generation
 from mmt_plugin.commands.modelio import (
     FORMATS,
-    PROJECT_FILE,
     ModelInput,
     absolute,
+    named_plugins,
     parse_model,
     read_model,
     show_path,
@@ -107,8 +107,7 @@ from mmt_plugin.commands.modelio import (
 from mmt_plugin.diagnostics import CliError, Diagnostic, Location, Severity
 from mmt_plugin.exitcodes import ExitCode
 from mmt_plugin.fsio import sha256_bytes, write_atomic
-from mmt_plugin.pdl import Model
-from mmt_plugin.plugins import NamedPlugin, PluginError, resolve
+from mmt_plugin.plugins import NamedPlugin, PluginError
 from mmt_plugin.sdk.detect import DEFAULT_PREFIX, Sdk, require_sdk
 from mmt_plugin.sdk.profile import DATA_TYPE_GROUP, Profile
 from mmt_plugin.sdk.resolve import ENV_PROFILE, ProfileChoice, resolve_profile, sdk_context
@@ -660,15 +659,7 @@ class TestCommand:
         (``PluginError`` on a bad entry); none for a PDL v1 model."""
         if model.format != "yaml":
             return []
-        parsed = parse_model(model)
-        if not parsed.plugins:
-            return []
-        path = project / PROJECT_FILE if args.model is None else absolute(args.model)
-
-        def read(file: Path) -> Model:
-            return parse_model(read_model(str(file), "yaml", project))
-
-        return resolve(parsed, path.parent, lambda p: show_path(p, project), read)
+        return named_plugins(parse_model(model), args.model, project)
 
     def _build_named(
         self,

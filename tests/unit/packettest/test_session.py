@@ -6,12 +6,14 @@ copies of ``--sanitize``."""
 
 from __future__ import annotations
 
+import re
 import struct
 from pathlib import Path
 
 import pytest
 
 from mmt_plugin.sdk.profile import DATA_TYPE_GROUP, get_bundled
+from mmt_plugin.testing.frames import ParentFrame, PluginParent, parse_through
 from mmt_plugin.testing.fuzz import mutate_frames
 from mmt_plugin.testing.packets import (
     ExpectedParent,
@@ -367,6 +369,82 @@ def test_a_selector_sport_is_the_clients_port(tmp_path: Path) -> None:
     test = _session(tmp_path, SESSION.replace("tcp:dport=4433", "tcp:port=80,sport=1234"))
     assert (test.server_port, test.client_port) == (80, 1234)
     assert _tcp(build_frames(test)[0].frame)[2:4] == (1234, 80)
+
+
+# --- a plugin parent (#96) ---------------------------------------------------------------
+
+#: A plugin parent above TCP port 4433, whose packet test's header is 2 bytes.
+_TCP_PARENT = ParentFrame("parentp/tcp", parse_through("tcp:dport=4433"), b"\1\2", 970)
+PLUGINS = {
+    "parentp": PluginParent(
+        "parentp",
+        970,
+        "../parentp",
+        (
+            ParentFrame("parentp/ether", parse_through("ethernet:ethertype=0x88b6"), b"\1", 970),
+            _TCP_PARENT,
+            ParentFrame("parentp/sport", parse_through("tcp:sport=1234"), b"\1", 970),
+        ),
+    )
+}
+
+
+def _with_plugins(tmp_path: Path, through: str) -> SessionTest:
+    path = tmp_path / "t.yaml"
+    path.write_text(SESSION.replace("tcp:dport=4433", through, 1))
+    test = load_test(path, "tests/t.yaml", _types(), PLUGINS)
+    assert isinstance(test, SessionTest)
+    return test
+
+
+def test_a_session_through_a_plugin_parent_is_its_packet_tests_connection(
+    tmp_path: Path,
+) -> None:
+    test = _with_plugins(tmp_path, "parentp:test=parentp/tcp,offset=0")
+    assert (test.through.proto, test.through.offset) == ("parentp", 54)
+    assert test.through.plugin == ParentFrame("parentp/tcp", _TCP_PARENT.lower, b"", 970)
+    assert test.connection == _TCP_PARENT.lower
+    assert (test.server_port, test.client_port) == (4433, 49152)
+    # The same frames as the session through that tcp selector: the plugin's
+    # packets start where the TCP header ends, at its parent's first byte.
+    assert [f.frame for f in build_frames(test)] == [
+        f.frame for f in build_frames(_session(tmp_path))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("through", "message"),
+    [
+        (
+            "parentp:test=parentp/tcp",
+            "a session test's plugin starts at its plugin parent's first byte: give offset=0,"
+            " parentp:offset=0",
+        ),
+        ("parentp:test=parentp/tcp,offset=1", "give offset=0"),
+        (
+            "parentp:offset=0",
+            "a session test runs over tcp, and parentp/ether runs through"
+            " ethernet:ethertype=0x88b6",
+        ),
+        (
+            "parentp:test=parentp/sport,offset=0",
+            "parentp/sport runs through tcp:sport=1234, which gives no server port",
+        ),
+        ("parentp:test=parentp/none,offset=0", "has no packet test 'parentp/none'"),
+        ("other:offset=0", "or a plugin of plugins: (parentp), not other"),
+    ],
+)
+def test_a_bad_plugin_parent_of_a_session_says_why(
+    tmp_path: Path, through: str, message: str
+) -> None:
+    with pytest.raises(PacketTestError, match=re.escape(message)) as exc:
+        _with_plugins(tmp_path, through)
+    assert exc.value.diagnostic.code == "model.bad-packet-test"
+
+
+def test_without_plugins_a_session_through_a_label_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(PacketTestError, match="the parent is one of ethernet"):
+        _session(tmp_path, SESSION.replace("tcp:dport=4433", "parentp:offset=0", 1))
 
 
 # --- the check ----------------------------------------------------------------------------

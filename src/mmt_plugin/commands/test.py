@@ -35,8 +35,12 @@ Stages, reported in ``result.stages`` (``ran``, ``up-to-date``, ``failed``,
    protocol is not checked there. The selector may name a named project's
    plugin (#147): the lower layers are then one of that project's packet
    tests that runs through an mmt-dpi protocol, its bytes the parent's
-   header (``mmt_plugin.testing.frames``, ``PluginParent``). A session test
-   (``mmt_plugin.testing.session``) runs its packets, one TCP connection,
+   header (``mmt_plugin.testing.frames``, ``PluginParent``), or none of
+   them with ``offset=0`` (#96: the plugin starts at the parent's first
+   byte). A session test
+   (``mmt_plugin.testing.session``) runs its packets, one TCP connection
+   (its ``through`` a ``tcp`` selector, or a plugin parent with
+   ``offset=0``, #96),
    in order in a harness of its own, so the plugin keeps its session state
    from one packet to the next: one ``result.packets`` entry, with
    ``session`` (its packet count), each failure with the ``packet`` (the

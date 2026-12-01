@@ -6,7 +6,11 @@ message over two segments, an answer linked to its request) is tested
 A session test is a schema 1 file with ``session`` instead of ``bytes`` and
 ``expect``: the connection (``session.through``, a ``tcp`` selector with
 the server's port, ``dport`` or ``port``, and optionally the client's,
-``sport``), the plugin's ``protocol`` and ``proto_id``, the
+``sport``; or, #96, a plugin parent of the project's ``plugins``, with
+``offset=0`` and optionally ``test=``, as a packet test's
+``through``: the connection is then the ``tcp`` selector of that
+parent's packet test, and the plugin starts at the parent's first byte),
+the plugin's ``protocol`` and ``proto_id``, the
 ``attributes`` every packet of the plugin's checks (one a packet does not
 list must be absent), and ``packets``, its steps, in order. ``session``
 has no other key (``note`` is a comment), so a misspelt one is an error,
@@ -31,13 +35,15 @@ not a check turned off (#124):
   plugin's and every attribute of ``session.attributes`` is absent.
 
 The packets of ``open`` and ``idle`` steps must not be the plugin's. Every
-packet of the plugin's must be classified directly above TCP, where the
-TCP header ends (``<parent>``); the next protocol is not checked.
+packet of the plugin's must be classified directly above TCP, or above the
+plugin parent, where the TCP header ends (``<parent>``); the next protocol
+is not checked.
 
-``load_test(path, shown, data_types)`` reads a packet test or a session
-test. ``build_frames(test)`` returns the Ethernet frames of a session test
-with the step and the expectation of each; ``check_frame`` checks one
-harness observation against it.
+``load_test(path, shown, data_types, plugins)`` reads a packet test or a
+session test (``plugins``: the plugin parents a ``through`` may name).
+``build_frames(test)`` returns the Ethernet frames of a session test with
+the step and the expectation of each; ``check_frame`` checks one harness
+observation against it.
 """
 
 from __future__ import annotations
@@ -269,16 +275,22 @@ class SessionTest:
             yield from step.expect or ()
 
     @property
+    def connection(self) -> Through:
+        """The ``tcp`` selector of the connection: ``through``, or the
+        one of a plugin parent's packet test."""
+        return self.through if self.through.plugin is None else self.through.plugin.lower
+
+    @property
     def server_port(self) -> int:
-        port = self.through.key("dport")
+        port = self.connection.key("dport")
         if port is None:
-            port = self.through.key("port")
+            port = self.connection.key("port")
         assert port is not None  # load_test requires it
         return port
 
     @property
     def client_port(self) -> int:
-        port = self.through.key("sport")
+        port = self.connection.key("sport")
         return CLIENT_PORT if port is None else port
 
 
@@ -294,10 +306,15 @@ def load_test(
     doc = read_doc(path, shown)
     if "session" not in doc:
         return load_doc(doc, shown, data_types, plugins)
-    return _load_session(doc, shown, data_types)
+    return _load_session(doc, shown, data_types, plugins)
 
 
-def _load_session(doc: Mapping[str, Any], shown: str, data_types: Collection[str]) -> SessionTest:
+def _load_session(
+    doc: Mapping[str, Any],
+    shown: str,
+    data_types: Collection[str],
+    plugins: Mapping[str, PluginParent] | None = None,
+) -> SessionTest:
     for key in ("bytes", "expect", "through"):
         if key in doc:
             raise error(shown, f"a session test has no {key!r}: its packets are in 'packets'")
@@ -312,12 +329,35 @@ def _load_session(doc: Mapping[str, Any], shown: str, data_types: Collection[str
         )
     text = need(shown, "session", session, "through", str)
     try:
-        through = parse_through(text)
+        through = parse_through(text, plugins)
     except ValueError as exc:
         raise error(shown, f"session.through: {exc}") from None
-    if through.proto != "tcp":
+    lower = through
+    if through.plugin is not None:
+        # A plugin parent (#96): the connection is the one of its packet test
+        # through tcp, and the plugin starts at the parent's first byte.
+        lower = through.plugin.lower
+        if through.plugin.header:
+            raise error(
+                shown,
+                f"session.through: {text!r}: a session test's plugin starts at its plugin"
+                f" parent's first byte: give offset=0, {through.proto}:offset=0",
+            )
+        if lower.proto != "tcp":
+            raise error(
+                shown,
+                f"session.through: {text!r}: a session test runs over tcp, and"
+                f" {through.plugin.test} runs through {lower.text}",
+            )
+        if lower.key("dport") is None and lower.key("port") is None:
+            raise error(
+                shown,
+                f"session.through: {text!r}: {through.plugin.test} runs through {lower.text},"
+                " which gives no server port: give it tcp:dport=N",
+            )
+    elif through.proto != "tcp":
         raise error(shown, f"session.through: {text!r}: a session test runs over tcp")
-    if through.key("dport") is None and through.key("port") is None:
+    elif through.key("dport") is None and through.key("port") is None:
         raise error(shown, f"session.through: {text!r}: give the server's port, tcp:dport=N")
     protocol = need(shown, "session", session, "protocol", str)
     proto_id = need(shown, "session", session, "proto_id", int)

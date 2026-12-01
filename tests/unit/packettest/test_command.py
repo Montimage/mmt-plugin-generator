@@ -1169,11 +1169,74 @@ def test_test_picks_the_plugin_parents_packet_test_and_its_header(
     assert frames[0] == build_frame(lower, bytes.fromhex("aabb020003"), 6)
 
 
+def test_offset_0_puts_the_plugin_at_its_plugin_parents_first_byte(
+    project: Path, tmp_path: Path, run: Run, fake: FakeHarness
+) -> None:
+    # #96: the parent and the plugin start on the same byte.
+    _plugin_parent(project, tmp_path, "zparent:offset=0")
+    fake.frame_match = (12, bytes.fromhex("88b6020003"))
+    fake.frame_offset, fake.frame_parent = 14, 992
+    code, doc = run("--model", "plugin.yaml")
+    assert code == 0, doc["error"]
+    packets = doc["result"]["packets"]
+    assert [(p.get("through"), p["status"]) for p in packets][2] == ("zparent:offset=0", "pass")
+    lower = parse_through("ethernet:ethertype=0x88b6")
+    assert fake.frames == [build_frame(lower, bytes.fromhex("020003"), 2)]
+    # At another offset: <parent>, at the parent's own offset.
+    fake.frame_offset = 12
+    code, doc = run("--model", "plugin.yaml")
+    assert code == 6
+    assert doc["result"]["packets"][2]["failures"][0] == {
+        "attribute": "<parent>",
+        "expected": "zparent at offset 14",
+        "actual": "zparent at offset 12",
+    }
+
+
+def test_a_session_runs_through_a_plugin_parent_on_its_packet_tests_connection(
+    project: Path, tmp_path: Path, run: Run, fake: FakeHarness
+) -> None:
+    # #96: the parent's packet test runs through tcp:dport=4433; the session's
+    # packets of the plugin start at that parent's first byte.
+    parent = _plugin_parent(project, tmp_path)
+    (parent / "tests" / "basic.yaml").write_text(
+        _PARENT_TEST.replace("ethernet:ethertype=0x88b6", "tcp:dport=4433")
+    )
+    (project / "tests" / "b.yaml").write_text(
+        (project / "tests" / "b.yaml").read_text().replace('through: "zparent"\n', "")
+    )
+    _session(project, SESSION.replace("tcp:dport=4433", "zparent:offset=0", 1))
+    fake.frame_match = DPORT_4433_TCP
+    fake.frame_offset, fake.frame_parent = 54, 992
+    code, doc = run("--model", "plugin.yaml")
+    assert code == 0, (doc["error"], doc["result"]["packets"])
+    (session,) = [p for p in doc["result"]["packets"] if "session" in p]
+    assert (session["status"], session["attributes"], session["session"]) == ("pass", 3, 6)
+    # The connection of the session through tcp:dport=4433.
+    _session(project)
+    test = load_test(project / "tests" / "s.yaml", "s.yaml", {"MMT_U8_DATA", "MMT_U16_DATA"})
+    assert isinstance(test, SessionTest)
+    records = _read(project / "build" / "test" / "session.bin")
+    assert records == [(True, f.frame) for f in build_frames(test)]
+    # Under TCP itself: <parent>, by the parent's label.
+    _session(project, SESSION.replace("tcp:dport=4433", "zparent:offset=0", 1))
+    fake.frame_parent = 354
+    code, doc = run("--model", "plugin.yaml")
+    assert code == 6
+    (session,) = [p for p in doc["result"]["packets"] if "session" in p]
+    assert session["failures"][0] == {
+        "attribute": "<parent>",
+        "expected": "zparent at offset 54",
+        "actual": "tcp at offset 54",
+        "packet": 1,
+    }
+
+
 @pytest.mark.parametrize(
     ("through", "message"),
     [
         ("zparent:test=zparent/other", "parent has no packet test 'zparent/other'"),
-        ("zparent:port=1", "a plugin parent has one key, test, not 'port'"),
+        ("zparent:port=1", "a plugin parent's keys are test and offset, not 'port'"),
         (
             "zother",
             "the parent is one of ethernet, ip, ipv6, udp, tcp or a plugin of plugins:"

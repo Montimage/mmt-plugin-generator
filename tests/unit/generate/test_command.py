@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-from mmt_plugin import fsio, schemas
+from mmt_plugin import __version__, fsio, schemas
 from mmt_plugin.cli import main
 from mmt_plugin.commands import generate as generate_module
 from mmt_plugin.commands.generate import GenerateCommand
@@ -181,7 +181,10 @@ def test_check_exits_0_when_up_to_date_and_7_when_stale(project: Path, run: Run)
 def test_check_is_stale_when_only_the_lock_would_change(project: Path, run: Run) -> None:
     assert run("model.pdl", "-o", "out", *PROFILE)[0] == 0
     lock = project / "out" / "plugin.lock"
-    lock.write_text(lock.read_text().replace('"0.1', '"0.0'))  # another generator version
+    text = lock.read_text()
+    other = text.replace(f'"version": "{__version__}"', '"version": "0.0.0"')  # another generator
+    assert other != text
+    lock.write_text(other)
     code, doc = run("model.pdl", "-o", "out", *PROFILE, "--check")
     assert code == 7 and doc["error"]["code"] == "state.stale"
     assert actions(doc)["out/" + C] == "unchanged"

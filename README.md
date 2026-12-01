@@ -149,26 +149,25 @@ The [user guide](docs/user-guide.md#settings-and-where-they-come-from) has the f
 
 ### Other ways to install mmt-plugin
 
-**Status:** 0.1.0 is the first release of the Python tool
-([changelog](CHANGELOG.md)). Until it is published (plan task T5.5, #32, in
-[`docs/design/workflow-redesign.md`](docs/design/workflow-redesign.md))
-there is no PyPI package and no GitHub release: install it from a checkout
-of this repository. [`docs/releasing.md`](docs/releasing.md)
-describes how a release is published.
+**Status:** 0.2.0 is the latest release of the Python tool
+([changelog](CHANGELOG.md)). Each release is a GitHub release and a
+container image; mmt-plugin is not on PyPI yet.
+[`docs/releasing.md`](docs/releasing.md) describes how a release is
+published.
 
 `pipx install .` works from a checkout too. The
 [user guide](docs/user-guide.md#install-mmt-plugin) shows how to install
 a built wheel instead.
 
-Once a release is published, install the wheel attached to its
+Install the wheel attached to a
 [GitHub release](docs/user-guide.md#from-a-release) (mmt-plugin is not on
 PyPI yet), or run its container image (mmt-plugin with gcc, clang and
 mmt-dpi):
 
 <!-- doc:skip needs a published release -->
 ```sh
-uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.1.0/mmt_plugin-0.1.0-py3-none-any.whl
-docker run --rm ghcr.io/montimage/mmt-plugin:0.1.0 mmt-plugin --version
+uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.2.0/mmt_plugin-0.2.0-py3-none-any.whl
+docker run --rm ghcr.io/montimage/mmt-plugin:0.2.0 mmt-plugin --version
 ```
 
 ### Install mmt-dpi

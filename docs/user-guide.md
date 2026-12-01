@@ -78,7 +78,7 @@ attestation. Install the wheel straight from the release:
 
 <!-- doc:skip needs a published release -->
 ```sh
-uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.1.0/mmt_plugin-0.1.0-py3-none-any.whl
+uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.2.0/mmt_plugin-0.2.0-py3-none-any.whl
 mmt-plugin --version
 ```
 
@@ -86,7 +86,7 @@ mmt-plugin is not on PyPI yet. Once a release is also published there
 ([`docs/releasing.md`](releasing.md), "Setup before the first release"),
 `uv tool install mmt-plugin` installs it too.
 
-`0.1.0` stands for the release's version. To check a downloaded asset,
+`0.2.0` stands for the release's version. To check a downloaded asset,
 `sha256sum -c SHA256SUMS`, then
 `gh attestation verify <file> --repo Montimage/mmt-plugin-generator`.
 
@@ -97,7 +97,7 @@ project directory as your uid:
 <!-- doc:skip needs a published release and docker -->
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-    ghcr.io/montimage/mmt-plugin:0.1.0 mmt-plugin -C demo test
+    ghcr.io/montimage/mmt-plugin:0.2.0 mmt-plugin -C demo test
 ```
 
 ## Get mmt-dpi

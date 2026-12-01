@@ -7,6 +7,8 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
 ### Added
 
 - `mmt-plugin install` and `doctor` check a plugin's plugin parents
@@ -181,6 +183,12 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   so is a segment whose payload does not fit one IPv4/TCP frame (more
   than 65495 bytes), which was `internal.unexpected` (exit 1) when its
   frames were built (#124).
+- `ocip-plugin/project`, the Cisco BroadWorks OCI-P plugin: its
+  mmt-security rule is numbered 232, not 231 (#154); a filler segment
+  that arrives in order but that the server drops no longer hides a
+  `<!DOCTYPE` split across it from `has_dtd` (#140); and
+  `inputs/SOURCES.md` records the current hash of `gen_pcaps.py`, which a
+  test now checks with every sha256 it and `manifest.json` record (#155).
 
 ## [0.1.0] - 2026-11-19
 
@@ -710,5 +718,6 @@ relative to that draft. None of it was released before 0.1.0.
   from the `VERSION` macro, which a release sets to its plain number, and
   a profile too old is the safe side.
 
-[Unreleased]: https://github.com/Montimage/mmt-plugin-generator/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Montimage/mmt-plugin-generator/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Montimage/mmt-plugin-generator/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Montimage/mmt-plugin-generator/releases/tag/v0.1.0

@@ -4,19 +4,19 @@
     "name": "mmt-plugin",
     "version": "0.1.0"
   },
-  "sdk_profile": "1.10.2",
+  "sdk_profile": "1.11.0",
   "model": {
     "format": "yaml",
-    "sha256": "ef4dcf2f9893d3dec8f9d1c5b8967bef09b3b022db3eadc8bf3c8a835428f4e4"
+    "sha256": "c0903d7cf7d6b35821600ae8524ce74f21393576a5676eb67ff8e31c2aed0868"
   },
   "files": [
     {
       "path": "generated/websocket_example_mmt_plugin.c",
-      "sha256": "d1acffb90d0c66b3d371598bfbfc0ccd2e71b96a81bd5c93add467d294e1a8d2"
+      "sha256": "ebf810c3748d9002b042e156fcf5a0dab091f5a7b5c4c8e2739ba128d0a83f34"
     },
     {
       "path": "generated/websocket_example_mmt_plugin.h",
-      "sha256": "f33d539086addadf2bbe1e1de205113a645a8660c8f82578274ee54bbc024763"
+      "sha256": "3bfd3606b3fa0e8a67e81eeac264d1f22be263c8823d5adee54bdda1a0eea759"
     }
   ]
 }

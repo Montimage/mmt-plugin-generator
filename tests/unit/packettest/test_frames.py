@@ -159,6 +159,24 @@ def test_test_picks_the_plugin_parents_packet_test() -> None:
     assert frame[through.offset :] == PAYLOAD
 
 
+def test_offset_cuts_the_plugin_parents_header() -> None:
+    # offset=0 (#96): the plugin starts at its parent's first byte, both on
+    # the same byte, so the frame is the lower layers, then the data.
+    through = parse_through("parentp:offset=0", PARENTS)
+    assert through.plugin == ParentFrame("parentp/basic", _ETHER, b"", 970)
+    assert through.offset == 14
+    frame = build_frame(through, PAYLOAD, 3)
+    assert frame == build_frame(_ETHER, PAYLOAD, 3)
+    assert frame[through.offset :] == PAYLOAD
+    # Any length up to the header's, with test= in either order.
+    through = parse_through("parentp:offset=0x3,test=parentp/basic", PARENTS)
+    assert (through.plugin and through.plugin.header, through.offset) == (b"\1\2\0", 17)
+    assert parse_through("parentp:offset=4", PARENTS).plugin == _FIRST
+    through = parse_through("parentp:test=parentp/udp,offset=1", PARENTS)
+    assert build_frame(through, PAYLOAD, 5)[through.offset :] == PAYLOAD
+    assert _sliced(build_frame(through, PAYLOAD, 5), "udp:dport=9") == [b"\1" + PAYLOAD]
+
+
 def test_an_mmt_dpi_protocol_is_never_a_plugin_parent() -> None:
     plugins = {"udp": PluginParent("udp", 970, "../udp", (_FIRST,))}
     assert parse_through("udp:dport=53", plugins) == parse_through("udp:dport=53")
@@ -172,7 +190,17 @@ def test_an_mmt_dpi_protocol_is_never_a_plugin_parent() -> None:
             "the parent is one of ethernet, ip, ipv6, udp, tcp or a plugin of plugins:"
             " (parentp), not other",
         ),
-        ("parentp:dport=1", "a plugin parent has one key, test, not 'dport'"),
+        ("parentp:dport=1", "a plugin parent's keys are test and offset, not 'dport'"),
+        ("parentp:offset=0,offset=0", "offset is given twice"),
+        (
+            "parentp:offset=5",
+            "offset=5 is not a number from 0 to 4, the length of the header of parentp/basic",
+        ),
+        ("parentp:offset=x", "offset=x is not a number from 0 to 4"),
+        (
+            "parentp:test=parentp/udp,offset=3",
+            "offset=3 is not a number from 0 to 2, the length of the header of parentp/udp",
+        ),
         ("parentp:test=a,test=b", "test is given twice"),
         (
             "parentp:test=parentp/none",

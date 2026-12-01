@@ -88,18 +88,20 @@
  * compressed message whose frames are all in the segment is inflated from
  * an empty window, to at most WS_INFLATE_ALONE_MAX bytes.
  *
- * Where the parse runs, in mmt-dpi 1.10.2 (checked with the session replay
- * of tests/unit/examples/test_sdk.py): mmt-dpi's TCP stops a packet at a
- * layer that a plugin classified (tcp_post_classification_function returns
- * 0), so this layer's session data hooks do not run while TCP still
- * classifies the session; the classification function does, on every
- * packet of a session this plugin owns (mmt-dpi calls the owner directly).
- * After 40 packets of a session that its own detection did not classify,
- * TCP stops classifying it and the packets reach this layer, so
- * session_data_init and session_data_analysis run instead. Both call
- * ws_session_packet(), which parses a packet once (the state records the
- * packet's id); the state is this layer's session data, which the
- * classification function sets when it claims the session and
+ * Where the parse runs, in mmt-dpi 1.11.0 (checked with the session replay
+ * of tests/unit/examples/test_sdk.py): the classification function runs on
+ * every packet of a session this plugin owns while TCP classifies the
+ * session (mmt-dpi calls the owner directly). plugin.yaml's
+ * process_claimed_layer (mmt_protocol_set_process_claimed_layer()) makes
+ * TCP process this layer from the packet that claims it, so that the
+ * protocols attached under it (examples/ocpp, #96) are tried from the
+ * opening handshake on: this layer's session data hooks run on those
+ * packets too (without it, as on mmt-dpi 1.10.2, only after 40 packets of a
+ * session that mmt-dpi's own detection did not classify, when TCP stops
+ * classifying it). Both call ws_session_packet(), which parses a packet once
+ * (the state records the packet's id); the state is this layer's session
+ * data, which the classification function sets when it claims the session
+ * (session_data_init, which mmt-dpi also calls then, keeps it) and
  * session_data_cleanup frees.
  */
 #include <stdbool.h>

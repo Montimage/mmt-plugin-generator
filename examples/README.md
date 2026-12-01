@@ -5,7 +5,8 @@ mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
 and two plugins written with the tool: WebSocket (RFC 6455, #40, below,
 "WebSocket") and OCPP 1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
 with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
-against mmt-dpi 1.10.2, with gcc and clang, so
+against mmt-dpi 1.10.2 (WebSocket and OCPP against 1.11.0: OCPP is
+WebSocket's child, #96), with gcc and clang, so
 no example is left out. The Java tool was retired (T5.4, #31) and `plugins/` removed
 (#78): the test corpus keeps the models, and these projects replace the
 hand-written C (below, "The Java tool's C sources").
@@ -109,10 +110,11 @@ only, so they classify requests, not the answers.
 `mmt-plugin test` attaches the plugin to Ethernet itself (EtherType 0x88b5)
 and hands it the packet's bytes, so most packet tests do not run the parent
 classification (the `classify` of `plugin.yaml` or the hook's function).
-One test of each example with a parent also runs through it: its `through`
-key names the parent, and `test` builds the lower layers, hands the frame
-to mmt-dpi's stack and checks that the plugin is classified directly above
-that parent, where the layers end, with the same values.
+One test of each example with a parent also runs through it (one per
+parent: OCPP has two): its `through` key names the parent, and `test`
+builds the lower layers, hands the frame to mmt-dpi's stack and checks that
+the plugin is classified directly above that parent, where the layers end,
+with the same values.
 
 | example | test | `through` |
 |---|---|---|
@@ -125,6 +127,7 @@ that parent, where the layers end, with the same values.
 | `mongodb` | `op-msg-ping` | `tcp:dport=27017` |
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
+| `ocpp` | `handshake-request` | `websocket_example:offset=0` (#96: the frame of `websocket`'s `handshake-request`, through `tcp:dport=80`, with OCPP-J 1.6's handshake offering `ocpp1.6` at WebSocket's first byte: WebSocket claims the session, then OCPP under it, both at the TCP payload) |
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
 | `tcp` | `syn-ack-options` | `ip:proto=6` |
@@ -133,7 +136,9 @@ that parent, where the layers end, with the same values.
 
 `tests/unit/examples/test_sdk.py` removes each `classify` (or attaches each
 hook's function to another protocol, or moves the `dns` classify's offset)
-and checks that the run through the parent then fails, and only it.
+and checks that the run through the parent then fails, and only it
+(for OCPP, it also attaches the function of its WebSocket registration to
+another protocol: only the run through `websocket_example` then fails).
 
 That run does not check the next protocol. mmt-dpi 1.10.2's TCP and UDP
 stop a packet at a layer that a plugin, not their own detection,
@@ -141,7 +146,9 @@ classified above them (`tcp_post_classification_function` and
 `udp_post_classification_function` return 0), so that layer's
 `classify_next` never runs there: installed, `tpkt_example` would not hand
 a segment to `cotp_example`. The harness's run checks `tpkt`'s next
-protocol.
+protocol. On mmt-dpi 1.11.0, a protocol whose `plugin.yaml` sets
+`process_claimed_layer` is processed from the packet that claims it:
+`websocket_example` is, so `ocpp_example` is classified above it (below).
 
 ## WebSocket
 
@@ -244,17 +251,24 @@ an earlier segment), which no `plugin.yaml` expression can read.
   idle for longer than a minute; after mmt-dpi ends a session, the next
   segment opens a new one, mid-stream, which this plugin does not claim
   (no handshake) (#104).
-- **Where it runs in mmt-dpi 1.10.2** (checked empirically, and kept by the
-  session tests, `tests/session-*.yaml`): TCP stops a packet
-  at a layer a plugin classified (above, "Through the parent"), so the
-  layer's session data hooks do not run while TCP classifies the session.
-  mmt-dpi then calls the session's owner, this classification function,
-  directly on every packet, pure ACKs included, and it parses the
-  segment without classifying it again (that would be an update, which
-  calls `session_data_init` again). After 40 packets of a session its own
-  detection did not identify, TCP stops classifying it and the packets
-  reach the layer: `session_data_init` (which keeps the state) and
-  `session_data_analysis` parse them then. Each packet is parsed once.
+- **Children** (#96, mmt-dpi 1.11.0). `plugin.yaml` sets
+  `process_claimed_layer`, so TCP processes this layer from the packet
+  that claims the session, and mmt-dpi tries the protocols attached under
+  it there, from the opening handshake on: `ocpp_example` (below, "OCPP
+  1.6-J") claims a session whose handshake offers `ocpp1.6`, at this
+  layer's first byte; the other sessions stay here.
+- **Where it runs in mmt-dpi 1.11.0** (checked empirically, and kept by the
+  session tests, `tests/session-*.yaml`): while TCP classifies the
+  session, mmt-dpi calls the session's owner, this classification
+  function, directly on every packet, pure ACKs included, and it parses
+  the segment without classifying it again (that would be an update, which
+  calls `session_data_init` again). With `process_claimed_layer`, the
+  layer's session data hooks run on those packets too: `session_data_init`
+  keeps the state the classification created, and `session_data_analysis`
+  finds the packet parsed. (On mmt-dpi 1.10.2, TCP stops a packet at a
+  layer a plugin classified, above, "Through the parent", so the hooks run
+  only after 40 packets of a session its own detection did not identify,
+  when TCP stops classifying it.) Each packet is parsed once.
 
 The session tests (`tests/session-*.yaml`, #99: `mmt-plugin test` builds
 the TCP frames, handshake, sequence numbers, checksums, Ethernet padding)
@@ -287,21 +301,12 @@ Not covered, or open:
   seen, or when it is over the caps (above): it is a message missing,
   never a wrong one.
 - A refused upgrade keeps the session as `WEBSOCKET_EXAMPLE` with nothing
-  to report: mmt-dpi 1.10.2 has no way for a plugin to give a session back.
-- A child protocol can attach with
-  `register_classification_function_with_parent_protocol(PROTO_WEBSOCKET_EXAMPLE, ...)`,
-  but mmt-dpi 1.10.2 does not process a layer that a plugin classified
-  above TCP (above, "Through the parent"), so it is not classified there
-  until mmt-dpi changes. The OCPP example (below, "OCPP 1.6-J") sits
-  directly above TCP instead and parses the WebSocket framing itself; with
-  both installed, a session whose handshake offers `ocpp1.6` is
-  `tcp.ocpp_example`, with no WebSocket layer, and the other WebSocket
-  sessions stay here.
+  to report: this plugin gives no session back.
 - When mmt-dpi's HTTP claims a session first (an Upgrade request after
   other HTTP requests in the same session), or another plugin does (a
   weight below 5), the session is not WebSocket here: once a session is
-  classified, mmt-dpi 1.10.2 calls only its owner. Handing an Upgrade
-  session from HTTP to a plugin needs an mmt-dpi change.
+  classified, mmt-dpi calls only its owner. Handing an Upgrade session
+  from HTTP to a plugin is not done here.
 - Checking it against real captures (the Zenodo datasets of #40) is a
   manual run, not CI. The run of #39 (counts against tshark, measured
   again after #104) is in
@@ -320,25 +325,35 @@ WebSocket frames (`tests/*.yaml`, each value with its section).
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
-| `ocpp` | `ocpp_example` | 993 | `tcp`, any port, from an opening handshake offering `ocpp1.6` (hook) | per segment, the first OCPP-J message completed in it (compressed ones inflated): its type, UniqueId, action (on an answer, its CALL's), error code and description, payload, typed fields; the number of messages |
+| `ocpp` | `ocpp_example` | 993 | `websocket_example`, from an opening handshake offering `ocpp1.6`; `tcp`, any port, a session joined after its handshake (both in the hook) | per segment, the first OCPP-J message completed in it (compressed ones inflated): its type, UniqueId, action (on an answer, its CALL's), error code and description, payload, typed fields; the number of messages |
 
-mmt-dpi 1.10.2 does not classify a protocol above `websocket_example`
-(above, "WebSocket", "Not covered, or open"), so `ocpp_example` is not
-its child: it sits directly above TCP, at weight 4 (before
-`websocket_example`'s 5 and mmt-dpi's HTTP's 20), and parses the WebSocket
-framing itself, with `websocket_example`'s code for it (the handshake, the
-frame header, the unmasking, the TCP state), trimmed.
+`ocpp_example` is a child of `websocket_example` (#96): it pins the SDK
+profile 1.11.0, its `plugins` names `../websocket`, and its hook attaches
+it under `websocket_example` with
+`register_classification_function_with_parent_protocol_deferred()`
+(`mmtp_ocpp_example.so` loads before `mmtp_websocket_example.so`, so
+`validate`'s `load-order` is a warning). A session whose handshake
+offers `ocpp1.6` is `tcp.websocket_example.ocpp_example`, both layers
+starting at the TCP payload (`next.offset` 0). The hook also attaches it
+directly above TCP, at weight 6 (after `websocket_example`'s 5, before
+mmt-dpi's HTTP's 20), for a session joined after its handshake, which
+WebSocket does not claim. mmt-dpi gives a child no access to its parent's
+state, so it parses the WebSocket framing itself either way, with
+`websocket_example`'s code for it (the handshake, the frame header, the
+unmasking, the TCP state), trimmed.
 
-- **Classification.** A session is claimed on the client's opening
-  handshake, a GET with `Upgrade: websocket` whose
-  `Sec-WebSocket-Protocol` offers the token `ocpp1.6` (OCPP-J 1.6 section
-  3.1.2; case-sensitive), on any port; any other request is left to
-  `websocket_example` and mmt-dpi's HTTP. mmt-dpi's HTTP claims a session
-  on its request line, so the decision cannot wait for the answer. A 101
-  answer that selects `ocpp1.6` claims a capture without the request, and
-  a segment that starts with an unfragmented text frame holding an OCPP-J
+- **Classification.** Under `websocket_example`, a handshake segment of
+  a session WebSocket owns: the client's opening handshake, a GET with
+  `Upgrade: websocket` whose `Sec-WebSocket-Protocol` offers the token
+  `ocpp1.6` (OCPP-J 1.6 section 3.1.2; case-sensitive), on any port, or a
+  101 answer that selects `ocpp1.6` (a capture without the request). Any
+  other WebSocket session stays `websocket_example`, whatever its frames
+  look like: a frame never claims a session there. mmt-dpi keeps a layer's
+  classification for the session, so the decision cannot wait for the
+  answer. Directly above TCP, a session WebSocket did not claim, joined
+  after its handshake: a segment that starts with an unfragmented text frame holding an OCPP-J
   message (`[`, then 2, 3 or 4, then `,`, then a complete string, with
-  JSON whitespace around them) one that starts after the handshake. A
+  JSON whitespace around them) claims it. A
   compressed text frame (RSV1) claims it only when the whole frame is in
   the segment and its first 64 bytes, inflated from an empty window (from
   at most 512 bytes of the frame), start with that shape up to the
@@ -384,9 +399,13 @@ frame header, the unmasking, the TCP state), trimmed.
   sequence numbers per direction, a frame over segments, a split header,
   the parse starting again after a lost header, the segment's end at the
   IP length, mmt-dpi's long session timeout (so a CALL retransmitted after
-  minutes of silence is still a retransmission, #104), and mmt-dpi 1.10.2
-  calling the classification function, then after 40 packets the session
-  data hooks.
+  minutes of silence is still a retransmission, #104). Directly above TCP,
+  mmt-dpi calls the classification function, then after 40 packets the
+  session data hooks; under `websocket_example`, the classification
+  function claims the session and parses that packet, then the session
+  data hooks run on every packet (and mmt-dpi calls the function, the
+  owner, too). Each packet is parsed once, with TCP found below this layer
+  or below WebSocket.
 - **permessage-deflate** (RFC 7692, #107) is `websocket_example`'s
   (above), with the same decoder, `src/ws_inflate.c`: the answer's
   `Sec-WebSocket-Extensions` decide, per direction (in the answer's first
@@ -413,7 +432,11 @@ frame header, the unmasking, the TCP state), trimmed.
   it reports nothing.
 
 Its session tests (`tests/session-*.yaml`, #99) run TCP sessions through
-it (on port 9000) and check every attribute of every packet: CALL then
+it, through `websocket_example:offset=0` when WebSocket claims the session
+(a handshake or a 101 answer; on port 80, the port of `websocket`'s
+packet test through `tcp`) and through `tcp:dport=9000` otherwise (a
+capture that starts after the handshake, plain HTTP), and check every
+attribute of every packet: CALL then
 CALLRESULT and CALLERROR with their action, an answer seen twice, from
 the CALL's own side or for an unknown UniqueId, the same UniqueId sent by
 both sides, two messages in a segment, the typed fields, a decoy
@@ -439,8 +462,8 @@ after the handshake, claimed on a compressed CALL, or not claimed by
 compressed frames that are not OCPP-J; with and without the sanitizers,
 then corrupted and cut short. `tests/unit/examples/test_sdk.py` also loads `mmtp_ocpp_example.so` and
 `mmtp_websocket_example.so` in one plugin directory: the `ocpp1.6`
-session is `OCPP_EXAMPLE`, the chat session `WEBSOCKET_EXAMPLE`, both
-directly above TCP.
+session is `OCPP_EXAMPLE` above `WEBSOCKET_EXAMPLE`, the chat session
+`WEBSOCKET_EXAMPLE`, all at the TCP payload.
 
 mmt-security rules on these attributes are in that repository:
 `230.ocpp_heartbeat_flood.xml` (a Heartbeat flood from one charge point)
@@ -454,15 +477,18 @@ installed: the user guide,
 
 Not covered, or open:
 
-- Not a child of `websocket_example` until mmt-dpi processes a layer above
-  a plugin above TCP (above, "WebSocket", "Not covered, or open").
+- It needs `websocket_example` loaded with it, on mmt-dpi 1.11.0 or
+  newer: its registration under `websocket_example` is deferred, and
+  mmt-dpi's `init_extraction()` fails when no plugin registers that
+  protocol. Directly above TCP it covers only a session joined after its
+  handshake.
 - A request whose `Sec-WebSocket-Protocol` line is in its second TCP
   segment is not claimed (only the first segment of the request is read,
   as for `websocket_example`); neither is one after other HTTP requests in
   the session, which mmt-dpi's HTTP has claimed.
 - A 101 answer that selects another subprotocol (or none), or a refused
   upgrade, keeps the session as `OCPP_EXAMPLE` with nothing to report:
-  mmt-dpi 1.10.2 has no way for a plugin to give a session back.
+  this plugin gives no session back.
 - One message is described per segment (`message_count` counts the
   others, which are linked too). A message is read from its first frame,
   in the segment where that frame's header ends: continuation frames and
@@ -523,7 +549,9 @@ runs first, so an installed `ip_example` takes the IPv4 traffic from
 mmt-dpi's IP: install the examples into a private prefix only, never next
 to an mmt-dpi in use (`websocket_example` takes every TCP session that
 upgrades to WebSocket, on any port, and `ocpp_example` every one whose
-handshake offers `ocpp1.6`). `ndn_example` has the id and the name
+handshake offers `ocpp1.6`; install `ocpp_example` with
+`websocket_example`, its parent, or mmt-dpi does not load it).
+`ndn_example` has the id and the name
 of the NDN plugin in `ndn_src/`, so only one of the two can be installed.
 
 ## Regenerating

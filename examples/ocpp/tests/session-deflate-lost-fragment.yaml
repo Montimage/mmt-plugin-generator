@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "The capture loses a compressed message's first fragment: its continuation frame is no OCPP-J message; the next, self-contained, message is reported"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; RFC 7692 section 7 (permessage-deflate), section 6.1 (RSV1 on the first frame only) and 7.2.3.1 (a message compressed and fragmented); each message Python zlib's raw DEFLATE (wbits=-15) of its OCPP-J text; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49234"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

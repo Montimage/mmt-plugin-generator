@@ -25,8 +25,12 @@ import pytest
 
 from mmt_plugin import pluginyaml
 from mmt_plugin.cli import main
+from mmt_plugin.commands.test import _plugin_parents
+from mmt_plugin.pdl import Model
+from mmt_plugin.plugins import resolve
 from mmt_plugin.sdk.profile import DATA_TYPE_GROUP
 from mmt_plugin.sdk.resolve import resolve_profile
+from mmt_plugin.testing.frames import PluginParent
 from mmt_plugin.testing.packets import PacketTest, load
 from mmt_plugin.testing.session import SessionTest, load_test
 from mmt_plugin.testing.yamlsubset import loads
@@ -34,7 +38,29 @@ from mmt_plugin.testing.yamlsubset import loads
 REPO = Path(__file__).resolve().parents[3]
 EXAMPLES = REPO / "examples"
 CORPUS = REPO / "tests" / "corpus" / "models"
+#: The profile every example pins, but the ones of ``PROFILES``.
 PROFILE = "1.10.2"
+#: The WebSocket example is a parent of the OCPP one (#96), which needs
+#: mmt-dpi 1.11.0's process_claimed_layer and deferred registration.
+PROFILES = {"ocpp": "1.11.0", "websocket": "1.11.0"}
+
+
+def profile_of(name: str) -> str:
+    """The SDK profile the example pins."""
+    return PROFILES.get(name, PROFILE)
+
+
+def _read_model(path: Path) -> Model:
+    return pluginyaml.load(path.read_text(), filename=str(path)).model
+
+
+def example_plugins(project: Path, data_types: set[str]) -> dict[str, PluginParent]:
+    """The plugin parents a ``through`` of the project at ``project`` may
+    name: the projects its plugin.yaml's ``plugins`` names, as
+    ``mmt-plugin test`` reads them."""
+    path = project / "plugin.yaml"
+    named = resolve(_read_model(path), project, str, _read_model)
+    return _plugin_parents(named, project, data_types)
 
 
 def _example_models() -> list[str]:
@@ -66,7 +92,7 @@ def _protocol(name: str) -> tuple[str, int]:
     """The example's label and id."""
     path = EXAMPLES / name / "plugin.yaml"
     read = pluginyaml.load(path.read_text(), filename=str(path))
-    assert read.sdk_profile == PROFILE, name
+    assert read.sdk_profile == profile_of(name), name
     properties = read.model.properties
     return properties.label.text, properties.id.value
 
@@ -109,7 +135,7 @@ def test_the_model_validates_with_its_pinned_profile(
     assert code == 0, doc["error"]
     errors = [d for d in doc["diagnostics"] if d["severity"] == "error"]
     assert errors == []
-    assert doc["context"]["sdk"]["profile"] == PROFILE
+    assert doc["context"]["sdk"]["profile"] == profile_of(name)
     assert doc["context"]["sdk"]["profile_source"] == "plugin.yaml"
     assert doc["result"]["format"] == "yaml"
     checks = {c["id"]: c["status"] for c in doc["result"]["checks"]}
@@ -154,12 +180,13 @@ def test_the_packet_tests_are_the_corpus_packets_of_the_example(name: str) -> No
 @pytest.mark.parametrize("name", NEW)
 def test_the_packet_tests_of_a_new_example_name_a_source_for_every_value(name: str) -> None:
     label, pid = _protocol(name)
-    profile = resolve_profile(PROFILE, {}, None, None).profile
+    profile = resolve_profile(profile_of(name), {}, None, None).profile
     types = {c.name for c in profile.constants if c.group == DATA_TYPE_GROUP}
+    plugins = example_plugins(EXAMPLES / name, types)
     paths = sorted((EXAMPLES / name / "tests").glob("*.yaml"))
     assert paths, name
     for path in paths:
-        found = load_test(path, path.name, types)
+        found = load_test(path, path.name, types, plugins)
         assert (found.protocol, found.proto_id) == (label.upper(), pid)
         assert found.id == f"{name}/{path.stem}"
         doc = loads(path.read_bytes())
@@ -180,24 +207,25 @@ def test_the_packet_tests_of_a_new_example_name_a_source_for_every_value(name: s
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_an_example_with_a_parent_runs_one_packet_test_through_it(name: str) -> None:
+def test_an_example_runs_one_packet_test_through_each_parent(name: str) -> None:
     path = EXAMPLES / name / "plugin.yaml"
-    parents = {
+    parents = sorted(
         p.protocol.text
         for p in pluginyaml.load(path.read_text(), filename=str(path)).model.parents
-    }
-    profile = resolve_profile(PROFILE, {}, None, None).profile
+    )
+    profile = resolve_profile(profile_of(name), {}, None, None).profile
     types = {c.name for c in profile.constants if c.group == DATA_TYPE_GROUP}
+    plugins = example_plugins(EXAMPLES / name, types)
     paths = sorted((EXAMPLES / name / "tests").glob("*.yaml"))
-    tests = [t for t in (load_test(p, p.name, types) for p in paths) if isinstance(t, PacketTest)]
+    loaded = [load_test(p, p.name, types, plugins) for p in paths]
+    tests = [t for t in loaded if isinstance(t, PacketTest)]
     through = [t.through for t in tests if t.through is not None]
-    if not parents:
-        assert through == [], name
-        return
-    # One test, through the parent plugin.yaml declares (tests/unit/examples/test_sdk.py
-    # runs it, and breaks that parent's classification).
-    assert len(through) == 1, name
-    assert through[0].proto in parents, (name, through[0].text, parents)
+    # One test through each parent plugin.yaml declares, and none other
+    # (tests/unit/examples/test_sdk.py runs them, and breaks each parent's
+    # classification): the OCPP example has two, websocket_example and tcp.
+    assert sorted(t.proto for t in through) == parents, (name, [t.text for t in through])
+    if name == "ocpp":
+        assert parents == ["tcp", "websocket_example"]
 
 
 @pytest.mark.parametrize("file", ["ws_inflate.c", "ws_inflate.h"])

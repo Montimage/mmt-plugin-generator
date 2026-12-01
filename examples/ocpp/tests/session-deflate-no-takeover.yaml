@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "server_no_context_takeover and client_no_context_takeover with server_max_window_bits=12 and client_max_window_bits=10, in the second segment of the answer: each message is inflated from an empty window, so a message that refers to the one before is not reported, a self-contained one is"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; RFC 7692 section 7 (permessage-deflate), section 7.1.1 (context takeover control) and 7.1.2 (window bits); each message Python zlib's raw DEFLATE of its OCPP-J text, with the direction's window bits (wbits=-10, -12); the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49231"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

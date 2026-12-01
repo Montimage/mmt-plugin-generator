@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "A 418-byte RemoteStartTransaction compressed with dynamic Huffman codes (BTYPE 10), from the server: its typed fields; the client's compressed answer is linked to it"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; RFC 7692 section 7 (permessage-deflate), RFC 1951 section 3.2.7 (dynamic Huffman codes); each message Python zlib's raw DEFLATE (wbits=-15) of its OCPP-J text, the CALL's first block with BTYPE 10; OCPP 1.6 section 7.13 and 7.14 (the charging schedule); the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49237"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

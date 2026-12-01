@@ -275,15 +275,20 @@ def test_through_names_a_plugin_parent_the_model_names(tmp_path: Path) -> None:
     )
 
 
-def test_a_session_test_never_runs_through_a_plugin_parent(tmp_path: Path) -> None:
+def test_a_session_test_runs_through_a_plugin_parent_only_above_tcp(tmp_path: Path) -> None:
+    # #96: a session may name a plugin parent, at its first byte, whose packet
+    # test runs over tcp; parentp's runs over Ethernet.
     path = tmp_path / "s.yaml"
     path.write_text(
-        'schema: 1\nid: "t/s"\nsession:\n  through: "parentp"\n  protocol: "T"\n'
+        'schema: 1\nid: "t/s"\nsession:\n  through: "parentp:offset=0"\n  protocol: "T"\n'
         "  proto_id: 990\npackets:\n  - open: true\n"
     )
     with pytest.raises(PacketTestError) as exc:
         load_test(path, "tests/s.yaml", TYPES, {"parentp": PARENTP})
-    assert "session.through: 'parentp': the parent is one of" in exc.value.diagnostic.message
+    assert (
+        "session.through: 'parentp:offset=0': a session test runs over tcp, and parentp/basic"
+        " runs through ethernet:ethertype=0x88b6" in exc.value.diagnostic.message
+    )
 
 
 UDP = ExpectedParent("udp", 376, 42)

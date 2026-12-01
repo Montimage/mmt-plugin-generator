@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "server_no_context_takeover alone: the server's CALL that refers to its message before is not reported, the client's is"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; RFC 7692 section 7 (permessage-deflate), section 7.1.1.1 (server_no_context_takeover: the server's messages) and 7.2.3.2; each message Python zlib's raw DEFLATE (wbits=-15) of its OCPP-J text, one compressor a direction; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49240"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

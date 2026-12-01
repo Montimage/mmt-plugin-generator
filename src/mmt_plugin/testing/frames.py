@@ -17,11 +17,14 @@ parents and keys of ``mmt_plugin.pcap.layers.PARENTS``, or raises
 
 ``parse_through(text, plugins)`` also accepts the label of a plugin parent
 (#147), one of ``plugins`` (``PluginParent``: a project plugin.yaml's
-``plugins`` names), with one optional key, ``test``, the id of one of that
-project's packet tests (default: its first). That test must run through an
-mmt-dpi protocol: the frame is its lower layers, then its bytes up to its
-``expect.next`` offset (all of them when it names no next protocol), the
-parent's header, then the packet test's ``data``.
+``plugins`` names), with two optional keys: ``test``, the id of one of that
+project's packet tests (default: its first), and ``offset`` (#96), where the
+child starts in the parent's header, from 0 (the parent's first byte: the
+two start on the same byte) to the header's length (the default). That test
+must run through an mmt-dpi protocol: the frame is its lower layers, then
+the parent's header (that test's bytes up to its ``expect.next`` offset, all
+of them when it names no next protocol; its first ``offset`` bytes when
+``offset`` is given), then the packet test's ``data``.
 
 ``build_frame(through, data, n)`` puts those layers in front of the packet
 test's ``data``. Every length and checksum is right for the frame; the
@@ -32,6 +35,7 @@ in mmt-dpi. The plugin's protocol starts at ``through.offset``.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import struct
 from collections.abc import Mapping
@@ -69,7 +73,8 @@ _REQUIRED = {"ethernet": "ethertype", "ip": "proto", "ipv6": "proto"}
 class ParentFrame:
     """The lower layers of a plugin parent: the parent's packet test
     ``test`` (its id), which runs ``lower``, through an mmt-dpi protocol;
-    ``header``, its bytes before the child's; and the parent plugin's
+    ``header``, its bytes before the child's (none when the child starts at the
+    parent's first byte); and the parent plugin's
     protocol id, ``proto_id``."""
 
     test: str
@@ -165,14 +170,18 @@ def parse_through(text: str, plugins: Mapping[str, PluginParent] | None = None) 
 
 def _plugin_through(text: str, parent: PluginParent, items: list[tuple[str, str]]) -> Through:
     """The ``Through`` of a plugin parent: its packet test ``test=`` names,
-    or its first."""
+    or its first, the parent's header cut to ``offset=`` bytes."""
     wanted: str | None = None
+    offset: str | None = None
     for key, value in items:
-        if key != "test":
-            raise ValueError(f"{text!r}: a plugin parent has one key, test, not {key!r}")
-        if wanted is not None:
-            raise ValueError(f"{text!r}: test is given twice")
-        wanted = value
+        if key not in ("test", "offset"):
+            raise ValueError(f"{text!r}: a plugin parent's keys are test and offset, not {key!r}")
+        if (wanted if key == "test" else offset) is not None:
+            raise ValueError(f"{text!r}: {key} is given twice")
+        if key == "test":
+            wanted = value
+        else:
+            offset = value
     ids = ", ".join(t.test for t in parent.tests)
     if not parent.tests:
         raise ValueError(
@@ -190,6 +199,18 @@ def _plugin_through(text: str, parent: PluginParent, items: list[tuple[str, str]
                 f" mmt-dpi protocol (tests: {ids})"
             )
         frame = found
+    if offset is not None:
+        length = len(frame.header)
+        try:
+            cut = int(offset, 0)
+        except ValueError:
+            cut = -1
+        if not 0 <= cut <= length:
+            raise ValueError(
+                f"{text!r}: offset={offset} is not a number from 0 to {length}, the length of"
+                f" the header of {frame.test} (0: the plugin starts at its parent's first byte)"
+            )
+        frame = dataclasses.replace(frame, header=frame.header[:cut])
     return Through(text, parent.label, (), frame)
 
 

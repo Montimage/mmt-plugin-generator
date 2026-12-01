@@ -261,6 +261,18 @@ may be inside a frame; that changed none of the four captures' counts.
 | #103 | No command runs a plugin over a capture and counts what it reports. |
 | #104 | The capture findings on the two examples: sessions ended by mmt-dpi's 60-second timeout (frames missed, retransmitted copies counted), no resynchronisation after lost header bytes, `permessage-deflate` not read (read since #107). |
 
+Follow-up, #96 (resolved after this report): mmt-dpi 1.11.0
+(Montimage/mmt-dpi#118) classifies a protocol above a plugin above TCP when
+the parent opts in with `process_claimed_layer`, and a child plugin may
+load before its parent. `examples/ocpp` is now a child of
+`examples/websocket`, both pinned to SDK profile 1.11.0: a session whose
+handshake offers `ocpp1.6` is `tcp.websocket_example.ocpp_example`, and
+only a session joined after its handshake is `ocpp_example` directly
+above TCP. OCPP still parses the WebSocket framing itself (a child cannot
+read its parent's state). The measurements on this page were made before
+that change, with OCPP directly above TCP and mmt-dpi 1.10.2
+([`examples/README.md`](../../examples/README.md#ocpp-16-j)).
+
 ## Method
 
 Everything below ran outside the repository, as a user: the captures are

@@ -124,13 +124,19 @@ label, e.g. `through: "parent"` or `through: "parent:test=parent/basic"`:
 the frame is that project's packet test with `through` (the first, or the
 one `test=` names), its bytes taken as the parent's header, then the
 test's bytes; the plugin must be found directly above the parent's
-protocol where that header ends (`<parent>`). Not above a parent under TCP
-or UDP: mmt-dpi 1.10.2 does not classify there.
+protocol where that header ends (`<parent>`). `offset=N` keeps the
+header's first `N` bytes: `through: "parent:offset=0"` puts the test's
+bytes at the parent's first byte, for a plugin its parent classifies there.
+Above a parent under TCP or UDP only on SDK profile 1.11.0 or newer, with
+`process_claimed_layer` on the parent: mmt-dpi 1.10.2 does not classify
+there.
 
 When a value depends on earlier packets of the connection (a handshake, a
 message over two segments, an answer linked to its request), write a
 session test, `tests/<label>-session-<case>.yaml`, from the spec's
-exchange: `session` (`through: "tcp:dport=N"`, the protocol, its id, and
+exchange: `session` (`through: "tcp:dport=N"`, or a plugin parent above
+TCP with `offset=0`, `through: "parent:offset=0"`, whose packet test
+gives the connection; the protocol, its id, and
 the `attributes` every packet of the plugin's checks, absent where a
 packet does not list them; no other key) and `packets`, the steps in order: `open: true`
 (the handshake), `from: client` or `from: server` with the segment's

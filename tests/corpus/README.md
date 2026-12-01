@@ -175,6 +175,9 @@ note: "..."                    # optional
   project plugin.yaml's `plugins` names, optionally with `test=<id>`
   (#147): the frame is then that project's packet test with `through`
   (the first, or that id), its bytes the parent's header, then `bytes`.
+  `offset=N` (#96) keeps the header's first `N` bytes (0 to its
+  length); `offset=0` puts `bytes` at the parent's first byte, for a
+  plugin that its parent classifies at its own first byte.
 - `parent.kind`:
   - `stack`: `path` lists the mmt-dpi protocols below this one, outermost
     first. The models do not declare their parent (inventory section 2:
@@ -260,7 +263,11 @@ packets:
 
 - `session.through`: the connection, with `init --parent`'s syntax, `tcp`
   only: `dport` (or `port`) is the server's port and is required, `sport`
-  the client's (default 49152). The client is 198.18.0.1, the server
+  the client's (default 49152). Or, #96, a plugin parent, as a packet
+  file's `through`, with `offset=0` (`websocket_example:offset=0`): the
+  connection is then the `tcp` selector of that parent's packet test,
+  which must give the server's port, and the plugin starts at the parent's
+  first byte. The client is 198.18.0.1, the server
   192.0.2.1; every IPv4 and TCP checksum is right, and a frame shorter
   than 60 bytes gets Ethernet padding.
 - `session.protocol`, `session.proto_id`: the plugin's, as `expect`'s.
@@ -293,8 +300,9 @@ packets:
     `session.attributes` absent. `text` and `note` are comments.
 
   The packets of `open` and `idle` steps must not be the plugin's.
-- Every packet of the plugin's must be classified directly above TCP, where
-  the TCP header ends (`<parent>`), through mmt-dpi's stack and the
+- Every packet of the plugin's must be classified directly above TCP (or
+  the plugin parent `session.through` names), where the TCP header ends
+  (`<parent>`), through mmt-dpi's stack and the
   plugin's own parent classification; its next protocol is not checked.
   A failure names the step it is in (`packet` in `result.packets[].failures`).
 

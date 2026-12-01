@@ -23,6 +23,8 @@ private prefix (never ``/opt/mmt``), as for
 
 Without ``MMT_GOLDEN_SDK`` the tests skip, unless
 ``MMT_REQUIRE_GOLDEN_COMPILE=1`` (CI's "Generated code" job) makes them fail.
+The WebSocket and OCPP examples pin profile 1.11.0 (#96: OCPP is a child of
+WebSocket), so against an older SDK (CI's v1.10.2 legs) their tests skip.
 """
 
 from __future__ import annotations
@@ -38,11 +40,14 @@ from typing import Any
 import pytest
 
 from mmt_plugin.cli import main
+from mmt_plugin.sdk.detect import read_version
 from mmt_plugin.sdk.profile import DATA_TYPE_GROUP
-from mmt_plugin.sdk.resolve import resolve_profile
+from mmt_plugin.sdk.resolve import find_bundled, resolve_profile
 from mmt_plugin.testing import harness
 from mmt_plugin.testing.packets import PacketTest, harness_lengths
 from mmt_plugin.testing.session import Connection, SessionTest, build_frames, load_test
+
+from .test_examples import example_plugins, profile_of
 
 SDK_ENV = "MMT_GOLDEN_SDK"
 CC_ENV = "MMT_GOLDEN_CC"
@@ -56,6 +61,8 @@ NO_PARENT = {"cotp", "ethernet", "s7com", "topo_ind_sch"}
 PARENTED = sorted(set(NAMES) - NO_PARENT)
 #: The examples whose parent hook (src/<label>_impl.c) attaches the protocol,
 #: and another parent for it: the frame's never reaches the function there.
+#: OCPP's hook also attaches it under websocket_example (#96), with the
+#: deferred call: ``DEFERRED`` breaks that one.
 HOOKED = {
     "mongodb": ("PROTO_TCP", "PROTO_UDP"),
     "tcp": ("PROTO_IP", "PROTO_IPV6"),
@@ -63,6 +70,12 @@ HOOKED = {
     "tpkt": ("PROTO_TCP", "PROTO_UDP"),
     "websocket": ("PROTO_TCP", "PROTO_UDP"),
 }
+DEFERRED = (
+    "register_classification_function_with_parent_protocol_deferred(OC_PROTO_WEBSOCKET,",
+    "register_classification_function_with_parent_protocol_deferred(PROTO_UDP,",
+)
+#: The examples with two parents, each with its run through it.
+TWO_PARENTS = {"ocpp"}
 _TYPES = {
     c.name
     for c in resolve_profile("1.10.2", {}, None, None).profile.constants
@@ -83,6 +96,26 @@ def _sdk() -> Path:
     return Path(prefix)
 
 
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in text.split("."))
+
+
+def _require_profile(name: str) -> None:
+    """Skip an example whose pinned profile is newer than the SDK's: the
+    WebSocket and OCPP examples need mmt-dpi 1.11.0 (#96), and CI's v1.10.2
+    legs run the other examples."""
+    pinned = profile_of(name)
+    version = read_version(str(_sdk()))
+    bundled = None if version is None else find_bundled(version)
+    if bundled is not None and _version(bundled) < _version(pinned):
+        pytest.skip(f"mmt-dpi {version}: examples/{name} pins profile {pinned}")
+
+
+def _load(project: Path, path: Path) -> PacketTest | SessionTest:
+    """A test of the project, its ``through`` reading the project's plugins."""
+    return load_test(path, path.name, _TYPES, example_plugins(project, _TYPES))
+
+
 def _cc() -> str:
     cc = os.environ.get(CC_ENV, "gcc")
     if shutil.which(cc) is None:
@@ -100,6 +133,22 @@ def _stages(doc: dict[str, Any]) -> dict[str, str]:
     return {s["name"]: s["status"] for s in doc["result"]["stages"]}
 
 
+#: The example projects each example's plugin.yaml names under ``plugins``.
+PLUGINS = {"ocpp": ("websocket",)}
+
+
+def _copy(tmp_path: Path, name: str) -> Path:
+    """A copy of the example in ``tmp_path``, without its ``build/``, next
+    to a copy of each project its ``plugins`` names (#96: OCPP's parent,
+    ../websocket)."""
+    for each in (*PLUGINS.get(name, ()), name):
+        if not (tmp_path / each).exists():
+            shutil.copytree(
+                EXAMPLES / each, tmp_path / each, ignore=shutil.ignore_patterns("build")
+            )
+    return tmp_path / name
+
+
 @pytest.fixture
 def project(
     request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -108,8 +157,8 @@ def project(
     directory and no profile from the environment."""
     sdk, _ = _sdk(), _cc()
     name: str = request.param
-    copy = tmp_path / name
-    shutil.copytree(EXAMPLES / name, copy, ignore=shutil.ignore_patterns("build"))
+    _require_profile(name)
+    copy = _copy(tmp_path, name)
     monkeypatch.chdir(copy)
     monkeypatch.delenv("MMT_PLUGIN_SDK_PROFILE", raising=False)
     # validate reads the SDK's own plugins; the harness sets its own directory.
@@ -120,7 +169,7 @@ def project(
 def _runs(project: Path) -> tuple[int, int]:
     """The runs of a project's tests: each one, and each ``through``; and the
     packets ``--sanitize --fuzz-count 100`` runs."""
-    tests = [load_test(p, p.name, _TYPES) for p in (project / "tests").glob("*.yaml")]
+    tests = [_load(project, p) for p in (project / "tests").glob("*.yaml")]
     packets = [t for t in tests if isinstance(t, PacketTest)]
     runs = len(tests) + sum(1 for t in packets if t.through is not None)
     fuzzed = 101 * (runs - (len(tests) - len(packets)))
@@ -135,6 +184,7 @@ def test_every_example_is_tested() -> None:
     assert len(NAMES) == 18
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
+    assert set(HOOKED) > TWO_PARENTS
 
 
 @pytest.mark.parametrize("project", NAMES, indirect=True)
@@ -146,7 +196,11 @@ def test_the_example_validates_builds_and_passes_its_packet_tests(
     code, doc = _json(capsys, "validate", "--sdk", sdk)
     assert code == 0, doc["error"]
     checks = {c["id"]: c["status"] for c in doc["result"]["checks"]}
-    assert checks["id-free"] == checks["name-free"] == checks["load-order"] == "pass", checks
+    assert checks["id-free"] == checks["name-free"] == "pass", checks
+    # mmtp_ocpp_example.so sorts before mmtp_websocket_example.so, its
+    # parent's: a warning on 1.11.0, whose deferred call the hook makes (#96).
+    load_order = "warn" if project.name == "ocpp" else "pass"
+    assert checks["load-order"] == load_order, checks
     assert checks["parents-exist"] == ("skip" if project.name in NO_PARENT else "pass"), checks
 
     code, doc = _json(capsys, "build", "--sdk", sdk, "--cc", cc)
@@ -169,10 +223,13 @@ def test_the_example_validates_builds_and_passes_its_packet_tests(
     packets = [p for p in result["packets"] if "session" not in p]
     assert all(p["attributes"] > 0 for p in packets), result["packets"]
     through = [p for p in result["packets"] if "through" in p]
-    assert len(through) == (0 if project.name in NO_PARENT else 1), result["packets"]
+    parents = 0 if project.name in NO_PARENT else 2 if project.name in TWO_PARENTS else 1
+    assert len(through) == parents, result["packets"]
     assert result["sanitize"] == {"seed": 0, "count": fuzzed, "crashes": []}
+    # The build stage also builds the projects that plugins: names (OCPP's parent).
+    assert [p["build"] for p in result["plugins"]] == ["ran"] * len(PLUGINS.get(project.name, ()))
     assert _stages(doc) == {
-        "build": "up-to-date",
+        "build": "ran" if project.name in PLUGINS else "up-to-date",
         "harness": "ran",
         "packets": "ran",
         "sanitize": "ran",
@@ -182,13 +239,17 @@ def test_the_example_validates_builds_and_passes_its_packet_tests(
 
 def _break_parent(project: Path, how: str) -> None:
     """Remove the example's parent classification, or make it wrong."""
-    if how == "hook":
+    if how in ("hook", "deferred"):
         impl = next((project / "src").glob("*_impl.c"))
         old, new = HOOKED[project.name]
         call = f"register_classification_function_with_parent_protocol({old},"
+        if how == "deferred":
+            call, broken = DEFERRED
+        else:
+            broken = call.replace(old, new)
         text = impl.read_text()
         assert text.count(call) == 1, impl
-        impl.write_text(text.replace(call, call.replace(old, new)))
+        impl.write_text(text.replace(call, broken))
         return
     model = project / "plugin.yaml"
     text = model.read_text()
@@ -207,7 +268,8 @@ def _break_parent(project: Path, how: str) -> None:
 
 @pytest.mark.parametrize(
     ("project", "how"),
-    [(n, "hook" if n in HOOKED else "removed") for n in PARENTED] + [("dns", "offset")],
+    [(n, "hook" if n in HOOKED else "removed") for n in PARENTED]
+    + [("dns", "offset"), ("ocpp", "deferred")],
     indirect=["project"],
 )
 def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
@@ -239,6 +301,17 @@ def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
         }
     else:
         assert (first["attribute"], first["actual"]) == ("<protocol>", "not classified")
+    if project.name in TWO_PARENTS:
+        # Each parent fails alone (#96): its run, and the sessions through it
+        # that have packets of the plugin's.
+        parent = "websocket_example" if how == "deferred" else "tcp"
+        assert failed[0]["through"].split(":")[0] == parent, failed[0]
+        assert {p["id"] for p in sessions} == {
+            t.id
+            for t in _session_tests(project)
+            if t.through.proto == parent
+            and any(s.kind == "segment" and s.expect is not None for s in t.steps)
+        }
 
 
 # --- session tests -------------------------------------------------------------------
@@ -324,7 +397,7 @@ def _answered(uid: bytes, action: bytes | None, payload: bytes = b"{}") -> _Want
 
 
 def _session_tests(project: Path) -> list[SessionTest]:
-    tests = [load_test(p, p.name, _TYPES) for p in sorted((project / "tests").glob("*.yaml"))]
+    tests = [_load(project, p) for p in sorted((project / "tests").glob("*.yaml"))]
     return [t for t in tests if isinstance(t, SessionTest)]
 
 
@@ -390,8 +463,8 @@ def _ocpp_project(tmp_path: Path, name: str, capsys: pytest.CaptureFixture[str])
     """A copy of an example, built and tested with its harness; the current
     directory."""
     sdk, cc = _sdk(), _cc()
-    project = tmp_path / name
-    shutil.copytree(EXAMPLES / name, project, ignore=shutil.ignore_patterns("build"))
+    _require_profile(name)
+    project = _copy(tmp_path, name)
     os.chdir(project)
     code, doc = _json(capsys, "test", "--sdk", str(sdk), "--cc", cc)
     assert code == 0, (doc["error"], doc["result"] and doc["result"]["packets"])
@@ -400,7 +473,7 @@ def _ocpp_project(tmp_path: Path, name: str, capsys: pytest.CaptureFixture[str])
 
 def _harness_names(project: Path) -> list[str]:
     """The attributes the project's harness reads, in its order."""
-    tests = [load_test(p, p.name, _TYPES) for p in (project / "tests").glob("*.yaml")]
+    tests = [_load(project, p) for p in (project / "tests").glob("*.yaml")]
     sizes = {
         c.name: c.size or 0
         for c in resolve_profile("1.10.2", {}, None, None).profile.constants
@@ -415,8 +488,9 @@ def _check_replay(
     frames: list[bytes],
     want: dict[int, _Want | None],
 ) -> None:
-    """Each frame is the plugin's, directly above TCP, with the attributes
-    ``want`` gives it (unlisted ones absent), or not (``None``)."""
+    """Each frame is the plugin's, directly above websocket_example (992),
+    both at the TCP payload (#96), with the attributes ``want`` gives it
+    (unlisted ones absent), or not (``None``)."""
     assert harness.crash_reason(run, len(frames)) is None, run.stderr
     parsed = harness.parse_check(run.lines, names)
     assert parsed.malformed is None and parsed.error is None, run.lines
@@ -426,8 +500,12 @@ def _check_replay(
         if expected is None:
             assert observed.index is None, (i, observed)
             continue
-        # Directly above TCP, after Ethernet, IPv4 and a 20-byte TCP header.
-        assert (observed.index, observed.offset) == (4, 54), (i, observed)
+        # Above WebSocket above TCP, both after Ethernet, IPv4 and a 20-byte
+        # TCP header.
+        assert (observed.index, observed.offset, observed.parent_id) == (5, 54, 992), (
+            i,
+            observed,
+        )
         seen: dict[str, int | bytes | None] = {}
         for name in names:
             value = observed.values[name]
@@ -439,17 +517,19 @@ def _check_replay(
 def test_the_ocpp_and_websocket_examples_share_tcp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Both plugins in one plugin directory, both above TCP, each harness
-    loading the other plugin first (``harness.run``'s ``extra``, as for
-    plugin.yaml's ``plugins``; TCP runs OCPP's classification, weight 4,
-    before WebSocket's, 5, whichever loads first): an ocpp1.6 session is
-    OCPP_EXAMPLE directly above TCP, and a WebSocket session for another
-    subprotocol stays WEBSOCKET_EXAMPLE (examples/README.md, "OCPP 1.6-J")."""
+    """Both plugins in one plugin directory, each harness loading the other
+    plugin first (``harness.run``'s ``extra``, as for plugin.yaml's
+    ``plugins``; the WebSocket harness loads OCPP first, so OCPP attaches
+    under WebSocket with the deferred call, #96): an ocpp1.6 session is
+    WEBSOCKET_EXAMPLE above TCP from its handshake on, and OCPP_EXAMPLE above
+    it, both at the TCP payload; a WebSocket session for another subprotocol
+    stays WEBSOCKET_EXAMPLE, whatever its frames look like (examples/README.md,
+    "OCPP 1.6-J")."""
     sdk = _sdk()
     monkeypatch.delenv("MMT_PLUGIN_SDK_PROFILE", raising=False)
     monkeypatch.chdir(tmp_path)
-    ocpp = _ocpp_project(tmp_path, "ocpp", capsys)
     websocket = _ocpp_project(tmp_path, "websocket", capsys)
+    ocpp = _ocpp_project(tmp_path, "ocpp", capsys)
     ocpp_plugin = ocpp / "build" / "mmtp_ocpp_example.so"
     websocket_plugin = websocket / "build" / "mmtp_websocket_example.so"
 
@@ -497,11 +577,12 @@ def test_the_ocpp_and_websocket_examples_share_tcp(
     parsed = harness.parse_check(run.lines, _harness_names(websocket))
     assert parsed.malformed is None and parsed.error is None, run.lines
     assert sorted(parsed.observations) == list(range(len(frames)))
-    # WEBSOCKET_EXAMPLE from the chat session's request on, directly above TCP;
-    # never in the OCPP session.
+    # WEBSOCKET_EXAMPLE from each session's request on, directly above TCP:
+    # in the OCPP session (OCPP above it) and in the chat session.
     chat = ocpp_session + 3
     for i, observed in parsed.observations.items():
-        where = (4, 54) if i >= chat else (None, None)
+        where = (4, 54) if 3 <= i < ocpp_session or i >= chat else (None, None)
         assert (observed.index, observed.offset) == where, (i, observed)
+    assert parsed.observations[3].values["handshake"].number == 1
     assert parsed.observations[chat].values["handshake"].number == 1
     assert parsed.observations[chat + 2].values["payload"].data == _HELLO

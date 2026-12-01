@@ -19,6 +19,13 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   UDP session, not after its first 40. It needs SDK profile 1.11.0; on an
   older one `generate` fails with the new code `model.sdk-feature`
   (exit 3). A model without the key generates the same C as before.
+- `mmt-plugin test`: a `through` naming a plugin parent takes the key
+  `offset=N` (#96), the first `N` bytes of the parent's header;
+  `offset=0` puts the test's bytes at the parent's first byte, for a
+  child its parent classifies there. A session test's `session.through`
+  may name a plugin parent above TCP with `offset=0`: the connection is
+  the one of that parent's packet test, and each packet of the plugin's
+  is checked directly above the parent.
 
 - `mmt-plugin-agent` (#161, `docs/agent-api.md`): a LangGraph agent
   (deepagents) that runs the mmt-plugin-generator skill headless, with any
@@ -74,6 +81,13 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   (`model.load-order`), as mmt-dpi loads the plugins of a directory in
   file name order: `mmtp_ocpp_example.so` loads before
   `mmtp_websocket_example.so`.
+- `examples/ocpp` is a child of `examples/websocket` (#96): both pin SDK
+  profile 1.11.0, `websocket_example` sets `process_claimed_layer`, and
+  a session whose handshake offers `ocpp1.6` is
+  `tcp.websocket_example.ocpp_example` (a session joined after its
+  handshake stays `ocpp_example` directly above TCP, now at weight 6).
+  `ocpp_example` now loads only with `websocket_example`. Their SDK
+  tests skip on mmt-dpi 1.10.2.
 - The build and test container (and so the release image) installs
   pkg-config, and its build fails unless pkg-config finds mmt-dpi at the
   package's version, with its headers where `mmt-dpi.pc` says. CI's

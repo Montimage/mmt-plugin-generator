@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "The answer's header block goes on in the next segment, before its Sec-WebSocket-Protocol line selecting ocpp2.0.1: nothing reported"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49209"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

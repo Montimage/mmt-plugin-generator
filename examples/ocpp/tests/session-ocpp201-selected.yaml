@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "The client offers ocpp1.6 and ocpp2.0.1, the server selects ocpp2.0.1: the session is claimed and reports nothing"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49201"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

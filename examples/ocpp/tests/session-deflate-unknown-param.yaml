@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "The answer accepts permessage-deflate with a parameter section 7.1 does not define: a compressed CALL is no OCPP-J message; an uncompressed one is"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; RFC 7692 section 7 (permessage-deflate), section 5 and 7.1 (the negotiation: an unknown parameter fails it); the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49232"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

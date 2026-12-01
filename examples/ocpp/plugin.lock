@@ -4,19 +4,19 @@
     "name": "mmt-plugin",
     "version": "0.1.0"
   },
-  "sdk_profile": "1.10.2",
+  "sdk_profile": "1.11.0",
   "model": {
     "format": "yaml",
-    "sha256": "13f6e699274b44c8dba6ea41f2653e2c01426f8a29b29b222cbec97059366ec5"
+    "sha256": "4ca849e0940462bb9b7710d8a94e0a911964a44b027faa73978e773fd0ff0ebe"
   },
   "files": [
     {
       "path": "generated/ocpp_example_mmt_plugin.c",
-      "sha256": "8daee1db95f5ebf0c1a45c343ad292f49df738bacb07b97f330ade052932014e"
+      "sha256": "94dda1e6ce26991954a6939113a7a4a858a3cb51be34244885752667461bc02a"
     },
     {
       "path": "generated/ocpp_example_mmt_plugin.h",
-      "sha256": "c4c5cab988b8b243b4ae77cfcd6582e3d6f5dba56e4fd9d743d098c4b92018da"
+      "sha256": "42b4236fcc3b9c0cce1b4550a5dd928777789c27f74185d30de8189ab73cbd15"
     }
   ]
 }

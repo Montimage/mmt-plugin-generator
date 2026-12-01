@@ -5,10 +5,10 @@
 schema: 1
 id: "ocpp/session-calls"
 model: "ocpp"
-summary: "An OCPP 1.6-J session on port 9000: answers linked to their CALL's action by UniqueId and direction, two messages in a segment, typed fields, a frame over two segments, more than 40 packets, the 16-CALL table and its oldest entry evicted"
+summary: "An OCPP 1.6-J session: answers linked to their CALL's action by UniqueId and direction, two messages in a segment, typed fields, a frame over two segments, more than 40 packets, the 16-CALL table and its oldest entry evicted"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49200"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

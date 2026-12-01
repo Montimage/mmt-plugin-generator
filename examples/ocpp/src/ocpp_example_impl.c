@@ -2,27 +2,43 @@
  * src/ocpp_example_impl.c: your code for the ocpp_example protocol plugin.
  *
  * OCPP 1.6-J (OCPP 1.6 over WebSocket, the OCPP-J 1.6 specification) over
- * TCP, on any port. mmt-dpi 1.10.2 does not classify a protocol above a
- * plugin that sits above TCP (examples/README.md, "WebSocket"), so this
- * plugin sits directly above TCP, in place of websocket_example, and reads
- * the WebSocket framing (RFC 6455) itself. That part (the opening
- * handshake, the frame header, the unmasking, the per-direction TCP state)
- * is examples/websocket/src/websocket_example_impl.c's, trimmed to what OCPP
- * needs. Every attribute of plugin.yaml is extracted here.
+ * TCP, on any port, a child of examples/websocket (#96, mmt-dpi 1.11.0): a
+ * session whose opening handshake offers ocpp1.6 is
+ * tcp.websocket_example.ocpp_example, both layers starting at the TCP
+ * payload (WebSocket's classifier claims the handshake, then this plugin's,
+ * attached under it, claims the session at WebSocket's first byte); a
+ * session joined after its handshake, which websocket_example does not
+ * claim, is ocpp_example directly above TCP. mmt-dpi gives a child of a
+ * plugin no way to read its parent's state, so this plugin reads the
+ * WebSocket framing (RFC 6455) itself either way, from the TCP payload.
+ * That part (the opening handshake, the frame header, the unmasking, the
+ * per-direction TCP state) is examples/websocket/src/websocket_example_impl.c's,
+ * trimmed to what OCPP needs. Every attribute of plugin.yaml is extracted
+ * here. The plugin needs mmtp_websocket_example.so loaded with it: its
+ * deferred registration under websocket_example fails mmt-dpi's
+ * init_extraction() when no plugin registers that protocol.
  *
  * Which sessions (examples/README.md, "OCPP 1.6-J"):
  *
- * - The client's opening handshake (RFC 6455 section 4.1), a GET with
- *   "Upgrade: websocket" whose Sec-WebSocket-Protocol offers the token
- *   ocpp1.6 (OCPP-J 1.6 section 3.1.2; a case-sensitive token, RFC 6455
- *   section 11.3.4), claims the session. mmt-dpi's HTTP claims a session on
- *   its request line and mmt-dpi 1.10.2 cannot give a session back, so the
- *   decision is the request's. After a 101 answer that selects another
- *   subprotocol (or none), or an answer other than 101, the session stays
- *   OCPP_EXAMPLE and reports nothing.
- * - A 101 answer whose Sec-WebSocket-Protocol is ocpp1.6 (a capture without
- *   the request).
- * - A segment that starts with an unfragmented text frame (RFC 6455 section
+ * - Under websocket_example, on the packet WebSocket claims the session on
+ *   (classify_after_websocket()):
+ *   - the client's opening handshake (RFC 6455 section 4.1), a GET with
+ *     "Upgrade: websocket" whose Sec-WebSocket-Protocol offers the token
+ *     ocpp1.6 (OCPP-J 1.6 section 3.1.2; a case-sensitive token, RFC 6455
+ *     section 11.3.4). mmt-dpi keeps a layer's classification for the
+ *     session, so the decision is the request's: after a 101 answer that
+ *     selects another subprotocol (or none), or an answer other than 101,
+ *     the session stays OCPP_EXAMPLE and reports nothing;
+ *   - a 101 answer whose Sec-WebSocket-Protocol is ocpp1.6 (a capture
+ *     without the request).
+ *   A frame never claims a session there: WebSocket claims a session only
+ *   on its handshake, which decides, so a WebSocket session for another
+ *   subprotocol stays websocket_example whatever its frames look like.
+ * - Directly above TCP, at weight 6 (classify_after_tcp()), after
+ *   websocket_example's 5 (which takes a session on its handshake) and
+ *   before mmt-dpi's HTTP (20), which would take the request: the same
+ *   handshakes, when no plugin claimed them (websocket_example not
+ *   loaded), and a segment that starts with an unfragmented text frame (RFC 6455 section
  *   5.6) whose payload has the OCPP-J array shape (OCPP-J 1.6 section 4.1.3
  *   and 4.2): "[", then 2, 3 or 4, then ",", then a complete string, with
  *   JSON whitespace (RFC 8259 section 2) around them: a capture that starts
@@ -32,7 +48,7 @@
  *   shape up to the string's opening quote.
  *
  * Any other session is left to the others (websocket_example, mmt-dpi's
- * HTTP): the classification runs at weight 4, before both.
+ * HTTP).
  *
  * What a segment reports: the first OCPP-J message completed in the
  * segment, in the order of its bytes. An uncompressed message is completed
@@ -133,10 +149,16 @@
  * negotiation is known, and nothing is allocated there): it reports
  * nothing.
  *
- * Where the parse runs, in mmt-dpi 1.10.2: as for websocket_example, the
- * classification function on every packet of a session this plugin owns
- * while TCP still classifies it, then, after 40 packets, the session data
- * hooks; each packet is parsed once (the state records the packet's id).
+ * Where the parse runs, in mmt-dpi 1.11.0: directly above TCP, as for
+ * websocket_example, the classification function on every packet of a
+ * session this plugin owns while TCP still classifies it, then, after 40
+ * packets, the session data hooks. Under websocket_example, which opts in to
+ * process_claimed_layer, the layer is processed from the packet that claims
+ * it: the classification function claims the session and parses that
+ * packet, then mmt-dpi calls it, the owner, on the later ones, and this
+ * layer's session data hooks run on every packet. Each packet is parsed
+ * once (the state records the packet's id), with TCP below this layer
+ * (oc_tcp_below()).
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -157,6 +179,7 @@
 #define OC_CALLS 16      /* the CALLs a session keeps for their answers */
 #define WS_HEADER_MAX 14 /* 2, 8 of extended length, 4 of masking key */
 #define OC_PAYLOAD_MAX 1024 /* the bytes of an MMT_BINARY_VAR_DATA value */
+#define OC_PROTO_WEBSOCKET 992 /* websocket_example's id (examples/websocket/plugin.yaml) */
 
 /*
  * permessage-deflate (RFC 7692): the compressed bytes of one message this
@@ -1851,29 +1874,33 @@ static bool oc_owned(const ipacket_t *ipacket, unsigned previous_index)
            && ipacket->proto_hierarchy->proto_path[previous_index + 1] == PROTO_OCPP_EXAMPLE;
 }
 
-/*
- * After TCP: what opens an OCPP 1.6-J session claims it, on any port; then
- * every packet of the session is parsed here (see the top of this file).
- * A session already classified is not classified again: mmt-dpi would call
- * it an update and initialise the session data again.
- */
-static mmt_classify_verdict_t classify_after_tcp(ipacket_t *ipacket, unsigned previous_index)
+/* TCP's index below this layer, at index: directly below it, or below
+   websocket_example; false when neither. */
+static bool oc_tcp_below(const ipacket_t *ipacket, unsigned index, unsigned *tcp_index)
 {
-    struct oc_segment seg;
+    if (index > 0 && ipacket->proto_hierarchy->proto_path[index - 1] == PROTO_TCP) {
+        *tcp_index = index - 1;
+        return true;
+    }
+    if (index > 1 && ipacket->proto_hierarchy->proto_path[index - 1] == OC_PROTO_WEBSOCKET
+        && ipacket->proto_hierarchy->proto_path[index - 2] == PROTO_TCP) {
+        *tcp_index = index - 2;
+        return true;
+    }
+    return false;
+}
+
+/*
+ * Claims the layer above previous_index, `offset` bytes into its parent,
+ * for the packet's session (TCP at tcp_index), whose state it creates and
+ * parses the packet into.
+ */
+static mmt_classify_verdict_t oc_claim(ipacket_t *ipacket, unsigned previous_index, unsigned tcp_index,
+                                       uint32_t offset)
+{
     struct oc_session *s;
     classified_proto_t next;
 
-    if (oc_owned(ipacket, previous_index)) {
-        s = get_proto_session_data_from_packet(ipacket, previous_index + 1);
-        if (s != NULL) {
-            oc_session_packet(ipacket, previous_index, s);
-        }
-        return MMT_CLASSIFY_MATCHED;
-    }
-    if (!oc_segment_at(ipacket, previous_index, &seg) || seg.n == 0
-        || oc_opening(seg.p, seg.n) == OC_KIND_NONE) {
-        return MMT_CLASSIFY_SKIP;
-    }
     /* The layer's session data is this plugin's state: never claim a layer
        that holds another protocol's. */
     if (ipacket->session != NULL && get_proto_session_data_from_packet(ipacket, previous_index + 1) != NULL) {
@@ -1881,7 +1908,7 @@ static mmt_classify_verdict_t classify_after_tcp(ipacket_t *ipacket, unsigned pr
     }
     memset(&next, 0, sizeof(next));
     next.proto_id = PROTO_OCPP_EXAMPLE;
-    next.offset = seg.base - (unsigned)get_packet_offset_at_index(ipacket, previous_index);
+    next.offset = offset;
     next.status = Classified;
     if (!set_classified_proto(ipacket, previous_index + 1, next)) {
         return MMT_CLASSIFY_SKIP;
@@ -1892,10 +1919,73 @@ static mmt_classify_verdict_t classify_after_tcp(ipacket_t *ipacket, unsigned pr
         s = calloc(1, sizeof(*s));
         if (s != NULL) {
             set_proto_session_data(ipacket->session, s, previous_index + 1);
-            oc_session_packet(ipacket, previous_index, s);
+            oc_session_packet(ipacket, tcp_index, s);
         }
     }
     return MMT_CLASSIFY_MATCHED;
+}
+
+/* A packet of a session this plugin owns: parsed (once), and still the plugin's. */
+static mmt_classify_verdict_t oc_own(ipacket_t *ipacket, unsigned previous_index, unsigned tcp_index)
+{
+    struct oc_session *s = get_proto_session_data_from_packet(ipacket, previous_index + 1);
+
+    if (s != NULL) {
+        oc_session_packet(ipacket, tcp_index, s);
+    }
+    return MMT_CLASSIFY_MATCHED;
+}
+
+/*
+ * After TCP: what opens an OCPP 1.6-J session claims it, on any port; then
+ * every packet of the session is parsed here (see the top of this file).
+ * A session already classified is not classified again: mmt-dpi would call
+ * it an update and initialise the session data again.
+ */
+static mmt_classify_verdict_t classify_after_tcp(ipacket_t *ipacket, unsigned previous_index)
+{
+    struct oc_segment seg;
+
+    if (oc_owned(ipacket, previous_index)) {
+        return oc_own(ipacket, previous_index, previous_index);
+    }
+    if (!oc_segment_at(ipacket, previous_index, &seg) || seg.n == 0
+        || oc_opening(seg.p, seg.n) == OC_KIND_NONE) {
+        return MMT_CLASSIFY_SKIP;
+    }
+    return oc_claim(ipacket, previous_index, previous_index,
+                    seg.base - (unsigned)get_packet_offset_at_index(ipacket, previous_index));
+}
+
+/*
+ * After websocket_example (#96), whose layer starts at the TCP payload: the
+ * client's request offering ocpp1.6, or a 101 answer selecting it, claims
+ * the session at WebSocket's first byte (next.offset 0: both layers start on
+ * the same byte); never a frame (see the top of this file). Then every
+ * packet of the session is parsed here or in the session data hooks.
+ */
+static mmt_classify_verdict_t classify_after_websocket(ipacket_t *ipacket, unsigned previous_index)
+{
+    struct oc_segment seg;
+    uint8_t kind;
+    unsigned tcp_index;
+
+    if (previous_index == 0 || ipacket->proto_hierarchy->proto_path[previous_index - 1] != PROTO_TCP) {
+        return MMT_CLASSIFY_SKIP;
+    }
+    tcp_index = previous_index - 1;
+    if (oc_owned(ipacket, previous_index)) {
+        return oc_own(ipacket, previous_index, tcp_index);
+    }
+    if (!oc_segment_at(ipacket, tcp_index, &seg) || seg.n == 0
+        || get_packet_offset_at_index(ipacket, previous_index) != (int)seg.base) {
+        return MMT_CLASSIFY_SKIP;
+    }
+    kind = oc_opening(seg.p, seg.n);
+    if (kind != OC_KIND_REQUEST && kind != OC_KIND_ANSWER) {
+        return MMT_CLASSIFY_SKIP;
+    }
+    return oc_claim(ipacket, previous_index, tcp_index, 0);
 }
 
 /* --- the session data hooks --- */
@@ -1940,9 +2030,10 @@ void ocpp_example_hook_session_data_cleanup(mmt_session_t *session, unsigned ind
 int ocpp_example_hook_session_data_analysis(ipacket_t *ipacket, unsigned index)
 {
     struct oc_session *s = get_proto_session_data_from_packet(ipacket, index);
+    unsigned tcp_index;
 
-    if (s != NULL && index > 0 && ipacket->proto_hierarchy->proto_path[index - 1] == PROTO_TCP) {
-        oc_session_packet(ipacket, index - 1, s);
+    if (s != NULL && oc_tcp_below(ipacket, index, &tcp_index)) {
+        oc_session_packet(ipacket, tcp_index, s);
     }
     return 0; /* MMT_CONTINUE: go on with the packet */
 }
@@ -2124,7 +2215,14 @@ int ocpp_example_hook_extract_message_count(const ipacket_t *packet, mmt_proto_i
 int ocpp_example_hook_register_parents(protocol_t *protocol_struct)
 {
     (void)protocol_struct;
-    /* Weight 4: before websocket_example (5), which would take an ocpp1.6
-       session, and mmt-dpi's HTTP (20), which would take the request. */
-    return register_classification_function_with_parent_protocol(PROTO_TCP, classify_after_tcp, 4) ? 1 : 0;
+    /* Under websocket_example: deferred (mmt-dpi 1.11.0), since
+       mmtp_ocpp_example.so loads before mmtp_websocket_example.so, which
+       registers the parent; init_extraction() fails when none does. */
+    if (!register_classification_function_with_parent_protocol_deferred(OC_PROTO_WEBSOCKET, PROTO_OCPP_EXAMPLE,
+                                                                         classify_after_websocket, 5)) {
+        return 0;
+    }
+    /* Weight 6: after websocket_example (5), which takes a session on its
+       handshake, and before mmt-dpi's HTTP (20), which would take the request. */
+    return register_classification_function_with_parent_protocol(PROTO_TCP, classify_after_tcp, 6) ? 1 : 0;
 }

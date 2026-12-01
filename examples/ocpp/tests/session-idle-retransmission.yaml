@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "A CALL retransmitted after 70 s, longer than mmt-dpi's default session timeout (60 s): a retransmission of the same session, its answer still linked (#104)"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49222"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

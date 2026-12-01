@@ -8,7 +8,7 @@ model: "ocpp"
 summary: "The capture loses a whole compressed message from the client: the window's history is gone, so the next message, which refers to it, is not reported; a self-contained one is; then bytes inside a compressed frame from the server: that message is not reported, and the window loses its history"
 source: "OCPP-J 1.6 section 3 (the ocpp1.6 subprotocol) and 4 (CALL, CALLRESULT, CALLERROR), OCPP 1.6 section 6, RFC 6455; RFC 7692 section 7 (permessage-deflate), section 7.2.3.2 (a lost message's bytes may have changed the window); each message Python zlib's raw DEFLATE (wbits=-15) of its OCPP-J text, the self-contained ones from an empty window; the server's first CALL in two stored blocks, RFC 1951 section 3.2.4; the layer's session state, examples/README.md, OCPP 1.6-J"
 session:
-  through: "tcp:dport=9000,sport=49233"
+  through: "websocket_example:offset=0"
   protocol: "OCPP_EXAMPLE"
   proto_id: 993
   attributes:

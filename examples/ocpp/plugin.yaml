@@ -4,9 +4,12 @@
 # segment depends on the session (the opening handshake, a frame begun in an
 # earlier segment), so every attribute is extracted by a hook:
 # src/ocpp_example_impl.c parses each segment with its session's state.
-# mmt-dpi 1.10.2 does not classify a protocol above a plugin above TCP, so
-# this plugin sits directly above TCP and parses the WebSocket framing itself
-# (examples/README.md, "OCPP 1.6-J").
+# It is a child of examples/websocket (#96, mmt-dpi 1.11.0): a session whose
+# opening handshake offers ocpp1.6 is tcp.websocket_example.ocpp_example, the
+# two layers starting on the same byte; a session joined after its handshake,
+# which WebSocket does not claim, is ocpp_example directly above TCP. Either
+# way the plugin parses the WebSocket framing itself (examples/README.md,
+# "OCPP 1.6-J").
 schema: 1
 protocol:
   label: "ocpp_example"
@@ -14,9 +17,13 @@ protocol:
   session_context: true   # the session data hooks keep the per-session state
   encoding: network       # big-endian integers
 sdk:
-  profile: "1.10.2"
+  profile: "1.11.0"
 parents:
-  - protocol: tcp    # any port, after an Upgrade offering ocpp1.6: ocpp_example_hook_register_parents
+  # Both attached by ocpp_example_hook_register_parents.
+  - protocol: websocket_example   # a handshake offering ocpp1.6, at WebSocket's first byte
+  - protocol: tcp    # any port, a session joined after its handshake (an OCPP-J frame)
+plugins:
+  - "../websocket"   # the parent plugin, loaded first
 attributes:
   # The first OCPP-J message whose frame header ends in the segment
   # (OCPP-J 1.6 section 4.2): [type, uniqueId, ...].

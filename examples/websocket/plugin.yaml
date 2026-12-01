@@ -3,14 +3,17 @@
 # depends on the session (the opening handshake, a frame begun in an earlier
 # segment), so every attribute is extracted by a hook:
 # src/websocket_example_impl.c parses each segment with its session's state.
+# examples/ocpp attaches under it (#96): process_claimed_layer makes mmt-dpi
+# 1.11.0 try its children from the packet that claims the session.
 schema: 1
 protocol:
   label: "websocket_example"
   id: 992
   session_context: true   # the session data hooks keep the per-session state
   encoding: network       # big-endian integers
+  process_claimed_layer: true   # ocpp_example attaches under it
 sdk:
-  profile: "1.10.2"
+  profile: "1.11.0"
 parents:
   - protocol: tcp    # any port, after an HTTP Upgrade: websocket_example_hook_register_parents
 attributes:

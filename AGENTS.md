@@ -639,7 +639,9 @@ protocol model. A Python rewrite is planned in
   doctor and a project from `init` to `test` in it.
   `.github/workflows/release.yml` (above) runs alongside it.
 - `landing-page/`: the project site (landing page, docs, changelog,
-  privacy), static HTML and CSS with no scripts or web fonts.
+  privacy), static HTML and CSS with no web fonts and no third-party
+  scripts; one first-party script, `assets/copy.js`, adds a Copy button to
+  each command block of the docs page (the page works without it).
   `.github/workflows/pages.yml` deploys it to GitHub Pages on a push to
   `main` that changes `landing-page/` or the workflow, and by manual
   dispatch (`workflow_dispatch`); Settings > Pages > Source is GitHub

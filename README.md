@@ -29,7 +29,7 @@ Create a plugin project for a protocol on UDP port 4433, check its model and gen
 
 <!-- doc:run no-sdk -->
 ```sh
-mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2
+mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.11.0
 mmt-plugin -C quick validate --no-sdk
 mmt-plugin -C quick generate
 ```

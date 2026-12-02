@@ -133,7 +133,7 @@ file for your C code and one packet test.
 
 <!-- doc:run no-sdk -->
 ```sh
-mmt-plugin init demo --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2
+mmt-plugin init demo --id 960 --parent udp:dport=4433 --sdk-profile 1.11.0
 ```
 
 - `demo/plugin.yaml`: the model, every command's default, of a 4-byte
@@ -176,7 +176,7 @@ protocol:
   id: 960
   encoding: network    # big-endian integers
 sdk:
-  profile: "1.10.2"
+  profile: "1.11.0"
 parents:
   - protocol: udp    # udp:dport=4433
     classify:
@@ -691,7 +691,7 @@ mmt-plugin -C ws scaffold --from-pcap websocket.pcap --parent tcp:port=80 --skip
 
 <!-- doc:run no-sdk -->
 ```sh
-mmt-plugin init capture --id 961 --parent udp:dport=4433 --sdk-profile 1.10.2
+mmt-plugin init capture --id 961 --parent udp:dport=4433 --sdk-profile 1.11.0
 mmt-plugin -C capture scaffold --from-pcap tests/unit/scaffold/data/demo-tcpdump.pcap --parent udp:dport=4433
 ```
 
@@ -741,7 +741,7 @@ describes another header, is removed:
 ```sh
 cp capture/plugin.proposed.yaml capture/plugin.yaml
 rm capture/tests/capture-basic.yaml
-mmt-plugin -C capture validate --no-sdk --sdk-profile 1.10.2
+mmt-plugin -C capture validate --no-sdk --sdk-profile 1.11.0
 ```
 
 <!-- doc:run sdk -->

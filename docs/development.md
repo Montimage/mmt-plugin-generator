@@ -185,6 +185,7 @@ pushed `v*` tag; see [`releasing.md`](releasing.md).
 
 `.github/workflows/pages.yml`, on a push to `main` that changes `landing-page/`
 or the workflow, and by manual dispatch: `build` (uploads
-`landing-page/`, a static site with no scripts) and `deploy` (the only job
+`landing-page/`, a static site whose one script, `assets/copy.js`, adds
+the docs page's Copy buttons) and `deploy` (the only job
 that can write to GitHub Pages; needs Settings > Pages > Source: GitHub
 Actions). Every action is pinned to its tag's commit.

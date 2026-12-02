@@ -13,7 +13,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap header-row">
-    <a class="brand" href="index.html"><img src="assets/logo-full-neutral.svg" alt="MMT plugin generator" width="200" height="45"></a>
+    <a class="brand" href="index.html"><img src="assets/logo-full.svg" alt="MMT plugin generator" width="240" height="45"></a>
     <nav aria-label="Main">
       <a href="docs.html" aria-current="page">Docs</a>
       <a href="changelog.html">Changelog</a>
@@ -25,6 +25,7 @@
   <div class="wrap docs-grid">
     <nav class="toc" aria-label="On this page">
       <ul>
+        <li><a href="#ways">Three ways to use it</a></li>
         <li><a href="#requirements">Requirements</a></li>
         <li><a href="#install">Install</a></li>
         <li><a href="#mmt-dpi">Get mmt-dpi</a></li>
@@ -42,6 +43,55 @@
       <h1>Docs: getting started</h1>
       <dl class="meta"><div><dt>Product/Service:</dt><dd>MMT plugin generator (mmt-plugin)</dd></div></dl>
       <p class="summary">mmt-plugin turns a protocol model, <code>plugin.yaml</code>, into an mmt-dpi protocol plugin: it generates the C sources, builds <code>mmtp_&lt;label&gt;.so</code> against an installed mmt-dpi, tests it on packets whose expected values you write down, and installs it where mmt-dpi loads plugins. This page takes you from nothing to an installed plugin; the full user guide on GitHub covers every option.</p>
+
+      <section id="ways"><h2>Three ways to use it</h2>
+        <p>mmt-plugin is one tool with three entry points. Each one runs the same commands and the same checks, so a plugin made one way builds and tests the same way from the others.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Ways to use mmt-plugin"><table>
+          <thead><tr><th scope="col">Way</th><th scope="col">Who drives it</th><th scope="col">Start with</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><a href="#use-skill">As a skill</a></th><td>a coding agent (Claude Code or any agent that reads a skill file and runs shell commands)</td><td><code>skills/mmt-plugin-generator/SKILL.md</code></td></tr>
+            <tr><th scope="row"><a href="#use-cli">Command line</a></th><td>you, a script or CI</td><td><code>mmt-plugin</code></td></tr>
+            <tr><th scope="row"><a href="#use-api">API</a></th><td>your own program or agentic workflow, with any LangChain chat model</td><td><code>mmt_plugin_agent</code> (Python), or <code>mmt-plugin-agent</code></td></tr>
+          </tbody>
+        </table></div>
+
+        <h3 id="use-skill">As a skill, by any agent</h3>
+        <p>The <a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/skills/mmt-plugin-generator/SKILL.md">mmt-plugin-generator skill</a> writes a plugin from a protocol specification, a pcap capture or a PDL v1 model, or changes an existing project. It drafts <code>plugin.yaml</code>, the packet tests and the hooks, runs <code>validate</code>, <code>generate</code>, <code>build</code> and <code>test</code> to green from their <code>--json</code> envelopes, evaluates the plugin on a capture against tshark, and keeps everything it used in a work folder. Copy or link the skill into your agent's skills directory, or give the agent the path of <code>SKILL.md</code>:</p>
+        <pre tabindex="0" role="region" aria-label="Install the skill for Claude Code"><code>git clone https://github.com/Montimage/mmt-plugin-generator.git
+mkdir -p ~/.claude/skills
+cp -r mmt-plugin-generator/skills/mmt-plugin-generator ~/.claude/skills/</code></pre>
+        <p>Then ask, for example:</p>
+        <pre tabindex="0" role="region" aria-label="Example request to an agent"><code>Follow skills/mmt-plugin-generator/SKILL.md to write an mmt-dpi plugin for
+the TELEM protocol described in spec.md: UDP destination port 5684, label
+telem, id 963.</code></pre>
+        <p>The skill needs <code>mmt-plugin</code> on <code>PATH</code> (<a href="#install">Install</a>), a C compiler and an mmt-dpi prefix (<a href="#mmt-dpi">Get mmt-dpi</a>); with tshark on <code>PATH</code> its evaluation also checks the plugin's output against tshark.</p>
+
+        <h3 id="use-cli">From the command line</h3>
+        <p>Run <code>mmt-plugin</code> yourself: <a href="#first-run">First run</a> and <a href="#build-test-install">Build, test and install</a> below take a project from <code>init</code> to an installed plugin, and <a href="#commands">Commands</a> lists every command. For scripts and CI, add <code>--json</code> and decide from the exit code (<a href="#json">Scripts, CI and agents</a>).</p>
+        <pre tabindex="0" role="region" aria-label="Command line in short"><code>mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.11.0
+mmt-plugin -C quick --json test</code></pre>
+
+        <h3 id="use-api">Through the API, in any agentic workflow</h3>
+        <p><code>mmt-plugin-agent</code> runs the same skill headless, as a LangGraph agent, with any chat model LangChain supports: Anthropic, vLLM or another OpenAI-compatible server, or Ollama. It is the <code>agent</code> extra and needs Python 3.11 or later; <code>mmt-plugin</code> alone still installs only jinja2. From a checkout:</p>
+        <pre tabindex="0" role="region" aria-label="Install the agent extra"><code>uv sync --extra agent
+uv run mmt-plugin-agent doctor</code></pre>
+        <p>Call it from Python. <code>new</code> takes <code>spec=</code>, <code>pcap=</code> or <code>pdl=</code>, <code>update</code> changes an existing project, and <code>stream</code> yields each step, command and envelope as it happens:</p>
+        <pre tabindex="0" role="region" aria-label="Python API example"><code>from mmt_plugin_agent import PluginAgent
+
+agent = PluginAgent("anthropic:claude-sonnet-5-5", work_dir="telem-work", allow_synthetic=True)
+result = agent.new(spec="spec.md")
+print(result.status, result.loop_runs)</code></pre>
+        <p>Inside a larger LangGraph workflow, add it as a node: <code>build_graph</code> returns the compiled graph and <code>request_text</code> writes its request.</p>
+        <pre tabindex="0" role="region" aria-label="Use the agent as a LangGraph subgraph"><code>from langgraph.graph import END, START, MessagesState, StateGraph
+from mmt_plugin_agent import build_graph, request_text
+
+parent = StateGraph(MessagesState)
+parent.add_node("plugin", build_graph("anthropic:claude-sonnet-5-5", work_dir="work"))
+parent.add_edge(START, "plugin")
+parent.add_edge("plugin", END)
+parent.compile().invoke({"messages": [{"role": "user", "content": request_text(spec="spec.md")}]})</code></pre>
+        <p>The same agent has a command line, <code>mmt-plugin-agent new --spec spec.md --json</code>. Its shell has no isolation of its own: run it in the agent container. <a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/agent-api.md">docs/agent-api.md</a> covers the container, the models, the run modes, questions and the full API.</p>
+      </section>
 
       <section id="requirements"><h2>Requirements</h2>
         <ul>

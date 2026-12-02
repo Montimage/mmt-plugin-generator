@@ -43,7 +43,7 @@ a:focus-visible, .btn:focus-visible, pre:focus-visible, .table-scroll:focus-visi
 /* Header and footer: always dark, so the one neutral logo reads the same on every page. */
 .site-header { background: var(--c-dark); border-bottom: 1px solid var(--c-dark-line); }
 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
-.brand img { width: 200px; height: auto; }
+.brand img { width: 240px; height: auto; }
 .site-header nav, .site-footer nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .site-header nav a, .site-footer nav a { color: var(--c-on-dark); text-decoration: none; font-size: 15px; padding: 6px 0; border-bottom: 2px solid transparent; }
 .site-header nav a:hover, .site-footer nav a:hover { border-bottom-color: var(--c-muted-dark); }
@@ -105,6 +105,14 @@ pre code { white-space: pre; }
 .features li { padding: 22px 0; border-top: 1px solid var(--c-line); }
 .features strong { font-weight: 700; }
 .why { margin: 32px 0 0; padding: 20px 0 0; border-top: 2px solid var(--c-ink); max-width: 75ch; font-size: 18px; }
+
+/* Three ways to use it: the trio, each item a heading, a sentence, a short snippet and a link. */
+.ways h3 { font-size: 20px; margin: 0 0 10px; }
+.ways p { margin: 0 0 16px; }
+.ways pre { margin: 0 0 16px; padding: 14px 16px; font-size: 13px; line-height: 1.6; overflow-x: auto; }
+.ways li { display: flex; flex-direction: column; padding-bottom: 24px; }
+.ways li > a { margin-top: auto; }
+.ways-line a { color: inherit; }
 
 /* How it works: real ordered steps, plain numerals. */
 .steps { list-style: none; counter-reset: step; padding: 0; margin: 40px 0 36px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
@@ -178,7 +186,7 @@ table code { white-space: nowrap; overflow-wrap: normal; } /* identifiers never 
 @media (max-width: 520px) {
   body { font-size: 16px; }
   .steps { grid-template-columns: minmax(0, 1fr); }
-  .brand img { width: 160px; }
+  .brand img { width: 200px; }
   .header-row { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
   .btn { width: 100%; text-align: center; }
 }

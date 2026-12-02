@@ -172,6 +172,13 @@ table code { white-space: nowrap; overflow-wrap: normal; } /* identifiers never 
   .header-row { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
   .btn { width: 100%; text-align: center; }
 }
+/* Touch screens: every navigation link is a tap target at least 44 px tall. */
+@media (max-width: 900px), (pointer: coarse) {
+  .site-header nav a, .site-footer nav a, .brand, .footer-home, .toc a { display: inline-flex; align-items: center; min-height: 44px; }
+  .site-header nav a, .site-footer nav a { padding: 0; }
+  .toc li { margin: 0; }
+  .skip { min-height: 44px; display: inline-flex; align-items: center; }
+}
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
 }

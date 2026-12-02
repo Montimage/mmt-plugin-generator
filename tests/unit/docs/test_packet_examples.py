@@ -74,11 +74,11 @@ def test_the_guides_packet_test_is_the_one_init_writes() -> None:
 
 
 def test_the_guides_model_is_the_one_init_writes() -> None:
-    # The guide's `init demo --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2`.
+    # The guide's `init demo --id 960 --parent udp:dport=4433 --sdk-profile 1.11.0`.
     text = (ROOT / GUIDE).read_text(encoding="utf-8")
-    assert "mmt-plugin init demo --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2" in text
+    assert "mmt-plugin init demo --id 960 --parent udp:dport=4433 --sdk-profile 1.11.0" in text
     parent = parent_of_selector(parse_selector("udp:dport=4433"))
-    written = _model_text("demo", 960, "1.10.2", parent)
+    written = _model_text("demo", 960, "1.11.0", parent)
     models = [b for b in blocks(text) if b.info == "yaml" and "\nprotocol:\n" in b.text]
     assert [b.text for b in models] == [written]
 

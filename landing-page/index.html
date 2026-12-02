@@ -12,7 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap header-row">
-    <a class="brand" href="index.html"><img src="assets/logo-full-neutral.svg" alt="MMT plugin generator" width="200" height="45"></a>
+    <a class="brand" href="index.html"><img src="assets/logo-full.svg" alt="MMT plugin generator" width="240" height="45"></a>
     <nav aria-label="Main">
       <a href="docs.html">Docs</a>
       <a href="changelog.html">Changelog</a>
@@ -26,6 +26,7 @@
       <div class="hero-copy">
         <h1>Describe a protocol in YAML. Get a tested <span class="nowrap">mmt-dpi</span> plugin.</h1>
         <p class="lede">A hand-written mmt-dpi plugin can load cleanly and never classify a packet, because mmt-dpi reports neither a plugin file that loads too early nor a duplicate protocol name.</p>
+        <p class="lede ways-line">Use it three ways: <a href="#ways">as a skill for any AI agent</a>, <a href="#ways">from the command line</a>, or <a href="#ways">through a Python API</a> inside your own agentic workflow.</p>
         <div class="ctas">
           <a class="btn btn-primary" href="docs.html#install">Install mmt-plugin</a>
           <a class="btn btn-secondary" href="https://github.com/Montimage/mmt-plugin-generator">View the source on GitHub</a>
@@ -75,6 +76,39 @@ mmt-plugin -C quick generate</code></pre>      </div>
         <li><strong>Script every step.</strong> Each command has <code>--json</code> output and fixed exit codes, for CI and for the agent skill that writes a plugin from a spec.</li>
       </ul>
       <p class="why">Generated code compiles with <code>-Wall -Wextra -Werror</code> and loads through <code>init_extraction()</code> in CI, against mmt-dpi 1.10.2 and 1.11.0, with gcc and clang, on amd64 and arm64.</p>
+    </div>
+  </section>
+
+  <section id="ways" class="section section-ruled">
+    <div class="wrap">
+      <h2>Three ways to use it</h2>
+      <p class="section-lede">The same tool and the same checks behind each one: pick the entry point that fits how you work.</p>
+      <ul class="trio ways">
+        <li>
+          <h3>As a skill, by any agent</h3>
+          <p>Give a coding agent the <code>mmt-plugin-generator</code> skill and a protocol spec, a pcap or a PDL v1 model. It drafts <code>plugin.yaml</code> and the packet tests, runs the loop to green and evaluates the plugin against tshark.</p>
+          <pre><code>mkdir -p ~/.claude/skills
+cp -r skills/mmt-plugin-generator \
+  ~/.claude/skills/</code></pre>
+          <a href="docs.html#use-skill">Use the skill</a>
+        </li>
+        <li>
+          <h3>From the command line</h3>
+          <p>Run <code>mmt-plugin</code> yourself, in scripts or in CI. Every command takes <code>--json</code> and returns fixed exit codes, and none of them prompts.</p>
+          <pre><code>mmt-plugin init quick \
+  --parent udp:dport=4433
+mmt-plugin -C quick --json test</code></pre>
+          <a href="docs.html#use-cli">Use the command line</a>
+        </li>
+        <li>
+          <h3>Through the API, in any agentic workflow</h3>
+          <p><code>mmt_plugin_agent</code> runs the skill headless with any LangChain chat model: Anthropic, OpenAI-compatible servers or Ollama. Call it from Python, stream its events, or add it as a LangGraph subgraph.</p>
+          <pre><code>from mmt_plugin_agent import PluginAgent
+agent = PluginAgent(model)
+agent.new(spec="spec.md")</code></pre>
+          <a href="docs.html#use-api">Use the API</a>
+        </li>
+      </ul>
     </div>
   </section>
 

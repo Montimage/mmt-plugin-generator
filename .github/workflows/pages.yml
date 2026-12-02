@@ -1,19 +1,16 @@
 # Deploy the project site, landing-page/, to GitHub Pages.
 #
-# Runs only by manual dispatch for now: the site still has [proof needed]
-# markers. Once they are resolved, restore the push trigger:
-#
-#   push:
-#     branches: [main]
-#     paths:
-#       - "landing-page/**"
-#       - ".github/workflows/pages.yml"
-#
-# Enable it once in the repository: Settings > Pages > Source: GitHub
+# Runs on a push to main that changes the site or this workflow, and by
+# manual dispatch. The repository's Settings > Pages > Source is GitHub
 # Actions. Only the deploy job can write to Pages.
 name: pages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "landing-page/**"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions: {}

@@ -640,10 +640,10 @@ protocol model. A Python rewrite is planned in
   `.github/workflows/release.yml` (above) runs alongside it.
 - `landing-page/`: the project site (landing page, docs, changelog,
   privacy), static HTML and CSS with no scripts or web fonts.
-  `.github/workflows/pages.yml` deploys it to GitHub Pages; for now it
-  runs only by manual dispatch (`workflow_dispatch`), until the site's
-  `[proof needed]` markers are resolved, then its push trigger on `main`
-  comes back. It needs Settings > Pages > Source: GitHub Actions. Every
+  `.github/workflows/pages.yml` deploys it to GitHub Pages on a push to
+  `main` that changes `landing-page/` or the workflow, and by manual
+  dispatch (`workflow_dispatch`); Settings > Pages > Source is GitHub
+  Actions. Every
   action is pinned to its tag's commit, and only the `deploy` job can
   write to Pages.
 

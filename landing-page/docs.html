@@ -162,7 +162,8 @@ python3 -c 'import json; d = json.load(open("validate.json")); print(d["exit_cod
       <section id="uninstall"><h2>Uninstall</h2>
         <p>Remove an installed plugin; only the files whose hash is still the one install recorded are removed:</p>
         <pre tabindex="0" role="region" aria-label="Uninstall a plugin"><code>mmt-plugin -C quick uninstall --prefix "$PWD/quick-prefix"</code></pre>
-        <p><mark class="proof">[proof needed — the documented command to remove the mmt-plugin tool itself]</mark></p>
+        <p>Remove the mmt-plugin tool itself, installed with <code>uv tool install</code>:</p>
+        <pre tabindex="0" role="region" aria-label="Uninstall mmt-plugin"><code>uv tool uninstall mmt-plugin</code></pre>
       </section>
 
       <section id="full-docs"><h2>Full documentation</h2>

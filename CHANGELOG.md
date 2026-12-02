@@ -7,6 +7,20 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ## [Unreleased]
 
+### Added
+
+- Community and contributor docs: `CODE_OF_CONDUCT.md` (Contributor
+  Covenant), `SECURITY.md` (report to developer@montimage.eu or through
+  GitHub private vulnerability reporting), issue forms and a pull request
+  template under `.github/`, `docs/architecture.md` (how a model becomes
+  a loaded plugin) and `docs/development.md` (setting up, the checks, the
+  SDK suites, regenerating goldens and examples).
+- The project site, `landing-page/` (landing page, docs, changelog,
+  privacy; no scripts or web fonts), and `.github/workflows/pages.yml`,
+  which deploys it to GitHub Pages on a push to `main` that changes the
+  site or the workflow, and by manual dispatch; every action is pinned,
+  and only the deploy job can write to Pages.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs: getting started · MMT plugin generator</title>
+<meta name="description" content="Install mmt-plugin, create a plugin project and take it from init to an installed mmt-dpi plugin.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="index.html"><img src="assets/logo-full-neutral.svg" alt="MMT plugin generator" width="200" height="45"></a>
+    <nav aria-label="Main">
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="https://github.com/Montimage/mmt-plugin-generator">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="page">
+  <div class="wrap docs-grid">
+    <nav class="toc" aria-label="On this page">
+      <ul>
+        <li><a href="#requirements">Requirements</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#mmt-dpi">Get mmt-dpi</a></li>
+        <li><a href="#first-run">First run</a></li>
+        <li><a href="#build-test-install">Build, test and install</a></li>
+        <li><a href="#configure">Configure</a></li>
+        <li><a href="#commands">Commands</a></li>
+        <li><a href="#json">Scripts, CI and agents: --json</a></li>
+        <li><a href="#troubleshooting">Troubleshooting</a></li>
+        <li><a href="#uninstall">Uninstall</a></li>
+        <li><a href="#full-docs">Full documentation</a></li>
+      </ul>
+    </nav>
+    <article class="docs">
+      <h1>Docs: getting started</h1>
+      <dl class="meta"><div><dt>Product/Service:</dt><dd>MMT plugin generator (mmt-plugin)</dd></div></dl>
+      <p class="summary">mmt-plugin turns a protocol model, <code>plugin.yaml</code>, into an mmt-dpi protocol plugin: it generates the C sources, builds <code>mmtp_&lt;label&gt;.so</code> against an installed mmt-dpi, tests it on packets whose expected values you write down, and installs it where mmt-dpi loads plugins. This page takes you from nothing to an installed plugin; the full user guide on GitHub covers every option.</p>
+
+      <section id="requirements"><h2>Requirements</h2>
+        <ul>
+          <li>Linux (amd64 or arm64) and Python 3.10 or later.</li>
+          <li>gcc or clang, to build and test plugins.</li>
+          <li>mmt-dpi 1.10.2 or later, to build, test and install plugins. Generating code needs no mmt-dpi.</li>
+          <li>uv or pipx, to install mmt-plugin as a tool.</li>
+        </ul>
+      </section>
+
+      <section id="install"><h2>Install</h2>
+        <p>mmt-plugin is not on PyPI yet. Install it from a checkout of the repository:</p>
+        <pre tabindex="0" role="region" aria-label="Install from a checkout"><code>git clone https://github.com/Montimage/mmt-plugin-generator.git
+cd mmt-plugin-generator
+uv tool install .
+mmt-plugin --version</code></pre>
+        <p><code>pipx install .</code> does the same with pipx. Or install the wheel attached to the GitHub release:</p>
+        <pre tabindex="0" role="region" aria-label="Install the release wheel"><code>uv tool install https://github.com/Montimage/mmt-plugin-generator/releases/download/v0.2.0/mmt_plugin-0.2.0-py3-none-any.whl
+mmt-plugin --version</code></pre>
+        <p>Each release also publishes a container image with mmt-plugin, gcc, clang and mmt-dpi:</p>
+        <pre tabindex="0" role="region" aria-label="Run the container image"><code>docker run --rm ghcr.io/montimage/mmt-plugin:0.2.0 mmt-plugin --version</code></pre>
+      </section>
+
+      <section id="mmt-dpi"><h2>Get mmt-dpi</h2>
+        <p><code>build</code>, <code>test</code>, <code>run</code>, <code>install</code> and <code>doctor</code> need mmt-dpi. From an mmt-dpi checkout, install it into a private prefix, without root:</p>
+        <pre tabindex="0" role="region" aria-label="Install mmt-dpi into a private prefix"><code>make -C sdk MMT_BASE=$HOME/mmt -j$(nproc)
+make -C sdk MMT_BASE=$HOME/mmt install
+export LD_LIBRARY_PATH=$HOME/mmt/dpi/lib
+export MMT_BASE=$HOME/mmt</code></pre>
+        <p>Give the same <code>MMT_BASE</code> to both make commands, as an absolute path: it is compiled into the library as the default plugin directory. The <a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/user-guide.md#get-mmt-dpi">user guide</a> also shows how to extract the published package into a private prefix.</p>
+      </section>
+
+      <section id="first-run"><h2>First run</h2>
+        <p>Create a plugin project for a protocol on UDP port 4433, check its model and generate its C sources. No mmt-dpi is needed:</p>
+        <pre tabindex="0" role="region" aria-label="First run commands"><code>mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.10.2
+mmt-plugin -C quick validate --no-sdk
+mmt-plugin -C quick generate</code></pre>
+        <p><strong>Expected result:</strong> <code>quick/</code> holds the model <code>plugin.yaml</code>, your C file <code>src/quick_impl.c</code> and a packet test <code>tests/quick-basic.yaml</code>, and generate has written <code>generated/quick_mmt_plugin.h</code>, <code>generated/quick_mmt_plugin.c</code> and <code>plugin.lock</code>.</p>
+        <p>Third-party plugins use ids 950 to 999; with an SDK, init picks the lowest free one when you leave out <code>--id</code>. The label names the plugin file, <code>mmtp_quick.so</code>, and the registered protocol name, <code>QUICK</code>.</p>
+      </section>
+
+      <section id="build-test-install"><h2>Build, test and install</h2>
+        <p>With <code>MMT_BASE</code> set to your mmt-dpi prefix, build the plugin and run its packet test, then install it into a prefix of your own:</p>
+        <pre tabindex="0" role="region" aria-label="Test and install commands"><code>mmt-plugin -C quick test
+mmt-plugin -C quick install --prefix "$PWD/quick-prefix"</code></pre>
+        <p>mmt-dpi loads the plugins of one directory. To load from your prefix, point <code>MMT_DPI_PLUGINS_DIR</code> at it and put the SDK's own plugins there too, since it replaces the default directory; doctor reports the directory mmt-dpi scans, the load order and any id or name clash:</p>
+        <pre tabindex="0" role="region" aria-label="Load from your prefix and run doctor"><code>ln -sf "$MMT_BASE"/plugins/*.so "$PWD/quick-prefix/plugins/"
+MMT_DPI_PLUGINS_DIR="$PWD/quick-prefix/plugins" mmt-plugin -C quick doctor --prefix "$PWD/quick-prefix"</code></pre>
+      </section>
+
+      <section id="configure"><h2>Configure</h2>
+        <p>An option wins over an environment variable, which wins over plugin.yaml, which wins over the default.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Settings table"><table>
+          <thead><tr><th scope="col">Setting</th><th scope="col">Option</th><th scope="col">Environment</th><th scope="col">plugin.yaml</th><th scope="col">Default</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Project</th><td><code>-C</code></td><td></td><td></td><td>the current directory</td></tr>
+            <tr><th scope="row">SDK prefix</th><td><code>--sdk</code></td><td><code>MMT_BASE</code></td><td></td><td>found through <code>mmt-dpi.pc</code> when neither is set</td></tr>
+            <tr><th scope="row">SDK profile</th><td><code>--sdk-profile</code></td><td><code>MMT_PLUGIN_SDK_PROFILE</code></td><td><code>sdk.profile</code></td><td>the SDK's version, else the newest bundled profile (a warning)</td></tr>
+            <tr><th scope="row">Compiler</th><td><code>--cc</code></td><td><code>CC</code></td><td></td><td>gcc</td></tr>
+            <tr><th scope="row">Install prefix</th><td><code>--prefix</code></td><td><code>MMT_PLUGIN_PREFIX</code></td><td></td><td><code>${XDG_DATA_HOME:-~/.local/share}/mmt</code></td></tr>
+            <tr><th scope="row">Color</th><td><code>--no-color</code></td><td><code>NO_COLOR</code>, <code>FORCE_COLOR</code></td><td></td><td>on a terminal</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
+      <section id="commands"><h2>Commands</h2>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Commands table"><table>
+          <thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>init</code></th><td>create a plugin project that builds and tests green</td></tr>
+            <tr><th scope="row"><code>import</code></th><td>convert a PDL v1 model to plugin.yaml</td></tr>
+            <tr><th scope="row"><code>validate</code></th><td>check a model: schema, semantics, SDK, ids, load order</td></tr>
+            <tr><th scope="row"><code>generate</code></th><td>write the generated C sources and plugin.lock</td></tr>
+            <tr><th scope="row"><code>build</code></th><td>compile build/mmtp_&lt;label&gt;.so</td></tr>
+            <tr><th scope="row"><code>test</code></th><td>run the packet tests (tests/*.yaml) against the plugin</td></tr>
+            <tr><th scope="row"><code>run</code></th><td>run the plugin over a pcap or pcapng capture and count what it reports</td></tr>
+            <tr><th scope="row"><code>install</code></th><td>copy the plugin into a prefix and record a manifest</td></tr>
+            <tr><th scope="row"><code>uninstall</code></th><td>remove an installed plugin by following its manifest</td></tr>
+            <tr><th scope="row"><code>doctor</code></th><td>report toolchain, SDK, plugin directory, load order, clashes</td></tr>
+            <tr><th scope="row"><code>scaffold</code></th><td>draft packet tests and a field skeleton from a pcap</td></tr>
+            <tr><th scope="row"><code>completion</code></th><td>print a shell completion script: bash, zsh or fish</td></tr>
+          </tbody>
+        </table></div>
+        <p>Global options, before or after the command name: <code>-C DIR</code> (the project), <code>--json</code>, <code>--no-color</code>, <code>-q</code> and <code>-v</code>/<code>-vv</code>. No command ever prompts.</p>
+      </section>
+
+      <section id="json"><h2>Scripts, CI and agents: --json</h2>
+        <p>With <code>--json</code>, stdout is exactly one JSON document, the envelope: <code>schema_version</code>, <code>tool</code>, <code>command</code>, <code>ok</code>, <code>exit_code</code>, <code>error</code>, <code>diagnostics</code> (each with a code and a file, line and column), <code>context</code> and <code>result</code>. Decide from <code>exit_code</code> and the codes, never from the messages:</p>
+        <pre tabindex="0" role="region" aria-label="Read the --json envelope"><code>mmt-plugin -C quick --json validate --no-sdk &gt; validate.json
+python3 -c 'import json; d = json.load(open("validate.json")); print(d["exit_code"], d["result"]["protocol"])'</code></pre>
+        <p>Exit codes:</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Exit codes table"><table>
+          <thead><tr><th scope="col">Exit</th><th scope="col">Class</th><th scope="col">Meaning</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">0</th><td></td><td>success (warnings allowed, unless <code>--strict</code>)</td></tr>
+            <tr><th scope="row">1</th><td><code>internal</code></td><td>a bug, or an I/O error with no better class</td></tr>
+            <tr><th scope="row">2</th><td><code>usage</code></td><td>bad arguments or option combination</td></tr>
+            <tr><th scope="row">3</th><td><code>model</code></td><td>the model or the data is wrong</td></tr>
+            <tr><th scope="row">4</th><td><code>sdk</code></td><td>SDK, toolchain or install prefix problem</td></tr>
+            <tr><th scope="row">5</th><td><code>build</code></td><td>the compiler or the linker failed</td></tr>
+            <tr><th scope="row">6</th><td><code>test</code></td><td>a packet test failed, or a crash</td></tr>
+            <tr><th scope="row">7</th><td><code>state</code></td><td>files on disk are not what the command needs</td></tr>
+            <tr><th scope="row">130</th><td><code>interrupted</code></td><td>interrupted (SIGINT)</td></tr>
+          </tbody>
+        </table></div>
+        <p><code>--strict</code> makes warnings fail with their class's code. Each command's <code>--help</code> lists the codes it can return.</p>
+      </section>
+
+      <section id="troubleshooting"><h2>Troubleshooting</h2>
+        <dl class="trouble">
+          <div><dt>build fails with <code>build.missing-hook</code> (exit 5)</dt><dd>The model now needs a hook that <code>src/&lt;label&gt;_impl.c</code> does not define; its declaration is in the generated header.</dd></div>
+          <div><dt>generate refuses to overwrite a file (exit 7)</dt><dd>A generated file changed since generate wrote it; never edit <code>generated/</code>, or pass <code>--force</code> to replace it.</dd></div>
+          <div><dt>install refuses with exit 4</dt><dd>The prefix is not writable; choose a prefix you own with <code>--prefix</code>.</dd></div>
+          <div><dt>The plugin loads but classifies nothing</dt><dd>Run doctor: it reports the load order, and validate checks that the plugin file sorts after <code>libmmt_tcpip.so</code>.</dd></div>
+          <div><dt>A packet test fails (exit 6)</dt><dd>The result lists each failing attribute with its expected and actual value.</dd></div>
+        </dl>
+      </section>
+
+      <section id="uninstall"><h2>Uninstall</h2>
+        <p>Remove an installed plugin; only the files whose hash is still the one install recorded are removed:</p>
+        <pre tabindex="0" role="region" aria-label="Uninstall a plugin"><code>mmt-plugin -C quick uninstall --prefix "$PWD/quick-prefix"</code></pre>
+        <p>Remove the mmt-plugin tool itself, installed with <code>uv tool install</code>:</p>
+        <pre tabindex="0" role="region" aria-label="Uninstall mmt-plugin"><code>uv tool uninstall mmt-plugin</code></pre>
+      </section>
+
+      <section id="full-docs"><h2>Full documentation</h2>
+        <ul class="doclinks">
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/user-guide.md">User guide</a> — installing, a project from init to install, every command, the <code>--json</code> output and exit codes.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/plugin-yaml.md">plugin.yaml</a> — the model format, with an example.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/model-reference.md">Model reference</a> — every key of <code>plugin.yaml</code>, generated from its JSON Schema.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/migration.md">Migration guide</a> — from the Java tool and PDL v1.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/examples/README.md">Examples</a> — 18 complete plugin projects.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/skills/mmt-plugin-generator/SKILL.md">mmt-plugin-generator skill</a> — the agent skill that writes a plugin from a spec, a capture or a PDL v1 model.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/agent-api.md">mmt-plugin-agent</a> — the skill headless, with any LLM provider.</li>
+          <li><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/design/cli.md">CLI design</a> — the command contract in full.</li>
+        </ul>
+      </section>
+    </article>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <a class="footer-home" href="index.html">MMT plugin generator</a>
+    <nav aria-label="Footer">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/Montimage/mmt-plugin-generator">GitHub</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

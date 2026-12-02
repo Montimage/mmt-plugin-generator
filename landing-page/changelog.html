@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog · MMT plugin generator</title>
+<meta name="description" content="What changed in each release of mmt-plugin, newest first.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="index.html"><img src="assets/logo-full-neutral.svg" alt="MMT plugin generator" width="200" height="45"></a>
+    <nav aria-label="Main">
+      <a href="docs.html">Docs</a>
+      <a href="changelog.html" aria-current="page">Changelog</a>
+      <a href="https://github.com/Montimage/mmt-plugin-generator">GitHub</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="page">
+  <div class="wrap narrow">
+    <h1>Changelog</h1>
+    <dl class="meta"><div><dt>Product/Service:</dt><dd>MMT plugin generator (mmt-plugin)</dd></div></dl>
+<section class="release" id="v0.2.0">
+<h2>0.2.0 — <time datetime="2026-12-01">2026-12-01</time></h2>
+<h3>New</h3>
+<ul>
+<li>A plugin can sit on top of another plugin: name it under <code>plugins:</code> in <code>plugin.yaml</code>, and test builds and loads it first.</li>
+<li>Packet tests can run through a parent plugin's header, from any offset, and session tests can run above a parent plugin.</li>
+<li>mmt-dpi 1.11.0 is supported, with <code>protocol.process_claimed_layer</code>, so the plugins under your protocol are tried from the first packet of a session.</li>
+<li>mmt-plugin-agent runs the plugin-writing agent skill without a coding assistant, with Anthropic, an OpenAI-compatible server such as vLLM, or Ollama.</li>
+<li>install warns, and doctor fails, when a plugin's parent plugins are missing from the plugin directory.</li>
+</ul>
+<h3>Improved</h3>
+<ul>
+<li>validate checks parent plugins and their load order; with mmt-dpi 1.11.0 a load-order problem is a warning, because the deferred registration makes the file order irrelevant.</li>
+<li>The OCPP example now classifies OCPP inside the WebSocket example's sessions.</li>
+<li>The build and test container fails to build unless pkg-config finds mmt-dpi at the package's version.</li>
+</ul>
+<h3>Fixed</h3>
+<ul>
+<li>A session test with a misspelt key, or with a segment too large for one frame, now fails as a model error instead of an internal error.</li>
+<li>mmt-plugin-agent with an Ollama model summarizes its history before Ollama's context overflows.</li>
+<li>mmt-plugin-agent counts a plugin as green only from the commands it ran itself.</li>
+<li>The OCI-P plugin carries the right mmt-security rule number, 232, and finds a DOCTYPE split across a dropped segment.</li>
+</ul>
+<h3>Action needed</h3>
+<ul>
+<li>With no SDK and no pinned profile, the default SDK profile is now 1.11.0: pin <code>sdk.profile</code> in <code>plugin.yaml</code> if you build for mmt-dpi 1.10.2.</li>
+<li>mmt-plugin 0.1.0 refuses an install manifest that 0.2.0 wrote for a plugin with parent plugins: upgrade every machine that reads the same prefix.</li>
+</ul>
+</section>
+<section class="release" id="v0.1.0">
+<h2>0.1.0 — <time datetime="2026-11-19">2026-11-19</time></h2>
+<h3>New</h3>
+<ul>
+<li>The first release of mmt-plugin, the Python generator that replaces the 2015 Java generator.</li>
+<li><code>plugin.yaml</code>, the model format, with its JSON Schema; PDL v1 models still load, and import converts them.</li>
+<li>Commands for the whole life of a plugin: init, import, validate, generate, build, test, run, install, uninstall, doctor, scaffold and completion.</li>
+<li><code>--json</code> output with a JSON Schema for every command, and fixed exit codes.</li>
+<li>16 example projects ported from the Java tool's models, plus WebSocket and OCPP 1.6-J plugins.</li>
+<li>The mmt-plugin-generator agent skill, which drafts a plugin from a spec, a capture or a PDL v1 model.</li>
+<li>Release assets: a wheel, an sdist, the JSON Schemas, <code>SHA256SUMS</code> with a provenance attestation, and a container image with gcc, clang and mmt-dpi 1.10.2.</li>
+</ul>
+<h3>Improved</h3>
+<ul>
+<li>Generated code compiles with <code>-Wall -Wextra -Werror</code> and loads in mmt-dpi; the Java tool's did for 4 of its 16 example models.</li>
+<li>Each attribute is read without touching bytes outside the captured packet.</li>
+<li>A model error reports its file, line and column, and nothing is written.</li>
+</ul>
+<h3>Action needed</h3>
+<ul>
+<li>Convert PDL v1 models with <code>mmt-plugin import</code>; the Java generator is no longer in the repository.</li>
+</ul>
+</section>
+<p class="older">Older releases: <a href="https://github.com/Montimage/mmt-plugin-generator/releases">all releases are on GitHub</a>.</p>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <a class="footer-home" href="index.html">MMT plugin generator</a>
+    <nav aria-label="Footer">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="docs.html">Docs</a>
+      <a href="https://github.com/Montimage/mmt-plugin-generator">GitHub</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

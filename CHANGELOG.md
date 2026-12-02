@@ -16,8 +16,9 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   a loaded plugin) and `docs/development.md` (setting up, the checks, the
   SDK suites, regenerating goldens and examples).
 - The project site, `landing-page/` (landing page, docs, changelog,
-  privacy; no web fonts or third-party scripts, and a Copy button on each
-  command block of the docs page), and `.github/workflows/pages.yml`,
+  privacy; no web fonts or third-party scripts, a Copy button on each
+  command block of the docs page, and the Montimage logo, linking to
+  montimage.eu, in every page's footer), and `.github/workflows/pages.yml`,
   which deploys it to GitHub Pages on a push to `main` that changes the
   site or the workflow, and by manual dispatch; every action is pinned,
   and only the deploy job can write to Pages.

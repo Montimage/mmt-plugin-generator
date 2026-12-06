@@ -31,7 +31,8 @@ All of it ran in Linux containers on an arm64 host, never on macOS:
 - **The plugins.** Each project went through the skill's loop
   (`validate`, `generate`, `build`, `test`, then `test --sanitize`)
   against mmt-dpi 1.10.2 (the published package, as CI) and 1.10.3, and
-  `tests/unit/examples` (with `MMT_GOLDEN_SDK`) against both. Then
+  `tests/unit/examples` (with `MMT_GOLDEN_SDK`) against 1.10.2 and 1.11.0
+  with gcc and clang (CI's matrix, on arm64) and against 1.10.3 with gcc. Then
   `skills/mmt-plugin-generator/scripts/pcap_eval.py` ran the five protocol
   plugins over their batch-3 traces through mmt-dpi 1.10.3 and compared
   their fields with tshark 4.2.2 frame by frame (SMTP `reply_code` and
@@ -88,6 +89,10 @@ traces (alerts listed; 0 on every other trace, both ways;
 | 435 SNMP MIB walk | `SNMP_EXAMPLE` pdu_type | snmp-enum 1 | the same |
 | 437 TFTP OS image | `TFTP_EXAMPLE` is_request, mode, extension | tftp-os-image 1, tftp-os-upload 1 | the same |
 | 440 DNS fast flux | `dns` qr, opcode, rcode, qdcount, ancount and the extension's qname, a_count, a_ttl_max, a_addresses | dns-fastflux 1 | the same |
+
+The same nine rules, batch-3 and rewritten, also agree on every one of the
+113 `profiles/` variants of the traces (bad checksums, pcapng): 1017 runs,
+no difference.
 
 The threshold rules were also swept through their environment variables on
 the attack trace, the batch-3 rule and the rewritten one side by side: 435

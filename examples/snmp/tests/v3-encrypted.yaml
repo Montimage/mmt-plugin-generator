@@ -1,0 +1,70 @@
+# Packet test of the snmp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "snmp/v3-encrypted"
+model: "snmp"
+summary: "An SNMPv3 message with authPriv: the user is read, the encrypted PDU is not"
+bytes:
+  - "30 46 02 01 03 30 0e 02 01 2b 02 03 00 ff e3 04"
+  - "01 07 02 01 03 04 1f 30 1d 04 09 80 00 1f 88 05"
+  - "01 02 03 04 02 01 01 02 01 64 04 06 6e 65 74 6f"
+  - "70 73 04 00 04 00 04 10 9a 1b 2c 3d 4e 5f 60 71"
+  - "82 93 a4 b5 c6 d7 e8 f9"
+bytes_source: "packed per RFC 3412 section 6 (msgFlags 0x07: auth, priv, reportable) and RFC 3414 section 2.4 (engine id 80001f8805 01020304, user netops), msgData an encryptedPDU OCTET STRING of 16 opaque bytes (RFC 3414 section 1.4.3); tshark 4.2.2 decodes these bytes to the same values"
+expect:
+  protocol: "SNMP_EXAMPLE"
+  proto_id: 996
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "version"
+      type: "MMT_U8_DATA"
+      offset: 4
+      length: 1
+      value: 3
+      source: "RFC 3412 section 6: msgVersion 3 (SNMPv3)"
+    - name: "community"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "SNMPv3 has no community (RFC 3412 section 6)"
+    - name: "user"
+      type: "MMT_STRING_DATA"
+      offset: 44
+      length: 6
+      value: "6e 65 74 6f 70 73"
+      text: "netops"
+      source: "RFC 3414 section 2.4: msgUserName, the fourth field of UsmSecurityParameters"
+    - name: "pdu_type"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "request_id"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "error_status"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "error_index"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "non_repeaters"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "max_repetitions"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "varbind_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"
+    - name: "oid"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "RFC 3414 section 1.4.3: the ScopedPDU is encrypted (msgData is an OCTET STRING): no PDU to read"

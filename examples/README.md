@@ -130,6 +130,7 @@ with the same values.
 | `ocpp` | `handshake-request` | `websocket_example:offset=0` (#96: the frame of `websocket`'s `handshake-request`, through `tcp:dport=80`, with OCPP-J 1.6's handshake offering `ocpp1.6` at WebSocket's first byte: WebSocket claims the session, then OCPP under it, both at the TCP payload) |
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
+| `snmp` | `get-v1` | `udp:dport=161` (a GetRequest to the agent) |
 | `tcp` | `syn-ack-options` | `ip:proto=6` |
 | `tftp` | `rrq-os-image` | `udp:dport=69` (a read request: the hook claims a request to port 69) |
 | `tpkt` | `cr` | `tcp:dport=102` (one segment, no handshake) |
@@ -523,8 +524,17 @@ RFC; the traces are not committed.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
+| `snmp` | `snmp_example` | 996 | `udp`, port 161 or 162 on either side, an SNMP message (hook) | version, community, USM user, PDU type, request-id, error-status and -index, GetBulk's non-repeaters and max-repetitions, the variable bindings' count and the first name |
 | `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
 
+- **SNMP** (RFC 1157, RFC 1901, RFC 3412, RFC 3414, RFC 3416). A UDP
+  payload to or from port 161 or 162 whose BER starts an SNMP message (a
+  version 0, 1 or 3, then a community and a PDU, or v3's header) claims its
+  session at weight 4. The hooks decode the BER of each packet: an
+  encrypted v3 ScopedPDU leaves the PDU's attributes absent (the USM user
+  is still read), and the variable bindings count only those complete in
+  the captured bytes. `oid` is dotted and, like `community` and `user`,
+  at most 63 bytes.
 - **TFTP** (RFC 1350, RFC 2347). A read or write request to port 69 with
   a file name and one of RFC 1350's modes claims its UDP session at weight
   4; the server answers from a new port (the transfer identifiers), so

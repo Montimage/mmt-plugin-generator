@@ -1,0 +1,55 @@
+<beginning>
+<!-- Attack: an adversary with a read community (often the default "public") walks the agent's MIB with GetNext or GetBulk requests (Metasploit auxiliary/scanner/snmp/snmp_enum, snmpwalk) to dump system, interface, routing, process and installed-software tables from a network device or host.
+     Signal: SNMP over UDP to port 161, manager to agent: GetNextRequest (PDU tag 0xA1) or GetBulkRequest (0xA5), any version, 20 such requests from one source to one agent within 10 s. Distinctive because monitoring systems poll fixed OIDs with GetRequest (0xA0) at intervals of seconds to minutes; a burst of GetNext/GetBulk is a table walk, which is how a MIB is dumped.
+     Strength: threshold
+     Sources: https://raw.githubusercontent.com/rapid7/metasploit-framework/6.4.0/modules/auxiliary/scanner/snmp/snmp_enum.rb (gets system OIDs then snmp.walk over the tables); https://www.rfc-editor.org/rfc/rfc3416.txt (GetNextRequest-PDU [1], GetBulkRequest-PDU [5]); detection: https://attack.mitre.org/techniques/T1602/001/ (DET0453: repeated SNMP GETBULK/GETNEXT requests, large sets of OIDs)
+     References: ATT&CK T1602.001; CAPEC none found; CVE none found
+     Thresholds: 20 GetNext/GetBulk per (source, agent) in a 10 s tumbling window (MMT_SEC_SNMPWALK_NEED, MMT_SEC_SNMPWALK_WIN); one alert per pair and window. An administrator's snmpwalk is the accepted look-alike.
+     Fields: rewritten for mmt-plugin-generator #179 on the snmp_example plugin (SNMP_EXAMPLE, id 996): pdu_type (1 GetNext, 5 GetBulk) replaces the BER walk of udp.p_payload; the embedded function keeps only the per-(source, agent) window counter. Needs mmtp_snmp_example.so in the MMT-DPI plugin directory and mmt-security's mmt_dpi.h regenerated with it (make gen_dpi, then rebuild compile_rule and mmt_sec_standalone).
+     Evidence: lab/shared/G4 snmp lab, mode snmp-enum (reimplementation of snmp_enum against real net-snmp 5.9.4); benign snmp-nms and snmp-nms-public (GetRequest polling). Same per-trace verdicts as the batch-3 rule 435 on all 57 batch-3 traces. -->
+<property value="THEN" delay_units="s" delay_min="0" delay_max="0" property_id="435" type_property="ATTACK"
+    description="SNMP MIB walk (T1602.001): 20 GetNext/GetBulk requests from one source to one agent within 10 s">
+    <event value="COMPUTE" event_id="1"
+        description="UDP/161 GetNext or GetBulk request (SNMP_EXAMPLE.pdu_type 1 or 5); 20th from this source to this agent in the window"
+        boolean_expression="((udp.dest_port == 161)&amp;&amp;((SNMP_EXAMPLE.pdu_type == 1)||(SNMP_EXAMPLE.pdu_type == 5))&amp;&amp;(#em_snmpwalk( ip.src, ip.dst, meta.utime ) == 1))"/>
+    <event value="COMPUTE" event_id="2"
+        description="addresses"
+        boolean_expression="(ip.src != ip.dst)"/>
+</property>
+<embedded_functions><![CDATA[
+static inline unsigned int em_ip4( const void *p ){
+	const unsigned char *d = (const unsigned char *) p;
+	unsigned int a = d[0];
+	a = a * 256u + d[1];
+	a = a * 256u + d[2];
+	return a * 256u + d[3];
+}
+#define SW_SLOTS 2048
+struct em_sw_slot { unsigned int s, d; long t0; unsigned int n; int fired; };
+static struct em_sw_slot em_sw_tab[SW_SLOTS];
+static unsigned int em_sw_need = 20;
+static long em_sw_win = 10;
+void on_load(){
+	const char *v = getenv( "MMT_SEC_SNMPWALK_NEED" );
+	if( v != NULL && atoi( v ) > 1 ) em_sw_need = (unsigned int) atoi( v );
+	v = getenv( "MMT_SEC_SNMPWALK_WIN" );
+	if( v != NULL && atol( v ) > 0 ) em_sw_win = atol( v );
+	mmt_info( "rule 435: SNMP walk threshold %u requests in %ld s", em_sw_need, em_sw_win );
+}
+/* one GetNext/GetBulk request (SNMP_EXAMPLE.pdu_type, checked by the event): 1 at the em_sw_need-th from src to dst in the window */
+static inline int em_snmpwalk( const void *src, const void *dst, const void *tv ){
+	const struct timeval *now = (const struct timeval *) tv;
+	unsigned int s, d;
+	struct em_sw_slot *e;
+	if( src == NULL || dst == NULL || now == NULL ) return 0;
+	s = em_ip4( src ); d = em_ip4( dst );
+	e = &em_sw_tab[ ( s * 2654435761u ^ d * 40503u ) % SW_SLOTS ];
+	if( e->s != s || e->d != d || now->tv_sec - e->t0 >= em_sw_win ){
+		e->s = s; e->d = d; e->t0 = now->tv_sec; e->n = 0; e->fired = 0;
+	}
+	e->n++;
+	if( e->n >= em_sw_need && ! e->fired ){ e->fired = 1; return 1; }
+	return 0;
+}
+]]></embedded_functions>
+</beginning>

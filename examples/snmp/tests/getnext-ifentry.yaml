@@ -1,0 +1,89 @@
+# Packet test of the snmp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "snmp/getnext-ifentry"
+model: "snmp"
+summary: "An SNMPv1 GetNextRequest walking nine ifEntry columns (rule 435's walk PDU)"
+bytes:
+  - "30 81 a4 02 01 00 04 06 70 75 62 6c 69 63 a1 81"
+  - "96 02 04 15 61 99 e0 02 01 00 02 01 00 30 81 87"
+  - "30 0d 06 09 2b 06 01 02 01 02 02 01 01 05 00 30"
+  - "0d 06 09 2b 06 01 02 01 02 02 01 02 05 00 30 0d"
+  - "06 09 2b 06 01 02 01 02 02 01 06 05 00 30 0d 06"
+  - "09 2b 06 01 02 01 02 02 01 03 05 00 30 0d 06 09"
+  - "2b 06 01 02 01 02 02 01 04 05 00 30 0d 06 09 2b"
+  - "06 01 02 01 02 02 01 05 05 00 30 0d 06 09 2b 06"
+  - "01 02 01 02 02 01 0a 05 00 30 0d 06 09 2b 06 01"
+  - "02 01 02 02 01 10 05 00 30 0d 06 09 2b 06 01 02"
+  - "01 02 02 01 07 05 00"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G4/traces/attack-us26-b3-g4-snmp/snmp-enum.pcap (sha256 b1e74242f29d61dbec4f363103b748f25552490ea1191cc51bd59eaca2225bc9, reimplementation of Metasploit snmp_enum against real net-snmp 5.9.4), frame 36: the UDP payload"
+expect:
+  protocol: "SNMP_EXAMPLE"
+  proto_id: 996
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "version"
+      type: "MMT_U8_DATA"
+      offset: 5
+      length: 1
+      value: 0
+      source: "RFC 1157 section 4: msgVersion 0 (SNMPv1); tshark snmp.version 0"
+    - name: "community"
+      type: "MMT_STRING_DATA"
+      offset: 8
+      length: 6
+      value: "70 75 62 6c 69 63"
+      text: "public"
+      source: "the community OCTET STRING; tshark snmp.community public"
+    - name: "user"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "v1/v2c: no USM user (RFC 3414 is SNMPv3)"
+    - name: "pdu_type"
+      type: "MMT_U8_DATA"
+      offset: 14
+      length: 1
+      value: 1
+      source: "RFC 3416 section 3 (RFC 1157 section 4.1 for v1): tag 0xa1, [1] GetNextRequest; tshark snmp.data 1"
+    - name: "request_id"
+      type: "MMT_U32_DATA"
+      offset: 19
+      length: 4
+      value: 358717920
+      source: "RFC 3416 section 3: request-id; tshark snmp.request_id 358717920"
+    - name: "error_status"
+      type: "MMT_U32_DATA"
+      offset: 25
+      length: 1
+      value: 0
+      source: "RFC 3416 section 3: error-status; tshark snmp.error_status 0"
+    - name: "error_index"
+      type: "MMT_U32_DATA"
+      offset: 28
+      length: 1
+      value: 0
+      source: "RFC 3416 section 3: error-index; tshark snmp.error_index 0"
+    - name: "non_repeaters"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "only a GetBulkRequest has non-repeaters"
+    - name: "max_repetitions"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "only a GetBulkRequest has max-repetitions"
+    - name: "varbind_count"
+      type: "MMT_U16_DATA"
+      offset: 29
+      length: 138
+      value: 9
+      source: "the variable-bindings SEQUENCE holds 9 VarBinds (RFC 3416 section 3); tshark lists 9 snmp.name"
+    - name: "oid"
+      type: "MMT_STRING_DATA"
+      offset: 36
+      length: 9
+      value: "31 2e 33 2e 36 2e 31 2e 32 2e 31 2e 32 2e 32 2e 31 2e 31"
+      text: "1.3.6.1.2.1.2.2.1.1"
+      source: "the first VarBind's name, dotted (X.690 section 8.19); tshark snmp.name 1.3.6.1.2.1.2.2.1.1"

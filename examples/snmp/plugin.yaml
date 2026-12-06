@@ -1,0 +1,40 @@
+# SNMP (v1 RFC 1157, v2c RFC 1901/3416, v3 RFC 3412/3414) over UDP, written
+# for issue #179 with mmt-plugin init: mmt-dpi's own "snmp" exposes no field
+# (US26 batch 3, mmt-security rule 435 walked the BER of udp.p_payload by
+# hand). Every attribute is extracted by a hook (src/snmp_example_impl.c),
+# which decodes the message's BER: no field has a fixed offset. The
+# classification is a hook too: a message to or from UDP port 161 or 162
+# whose BER is an SNMP message claims its session at weight 4, before
+# mmt-dpi's SNMP.
+schema: 1
+protocol:
+  label: "snmp_example"
+  id: 996
+  encoding: network
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: udp    # ports 161 and 162, either side: snmp_example_hook_register_parents
+attributes:
+  - name: version
+    type: MMT_U8_DATA         # the msgVersion integer: 0 SNMPv1, 1 SNMPv2c, 3 SNMPv3
+  - name: community
+    type: MMT_STRING_DATA     # v1/v2c: the community string, at most 63 bytes
+  - name: user
+    type: MMT_STRING_DATA     # v3 with the USM: msgUserName, at most 63 bytes
+  - name: pdu_type
+    type: MMT_U8_DATA         # the PDU's context tag number: 0 Get, 1 GetNext, 2 Response, 3 Set, 4 Trap (v1), 5 GetBulk, 6 Inform, 7 SNMPv2-Trap, 8 Report; absent for an encrypted v3 PDU
+  - name: request_id
+    type: MMT_U32_DATA        # request-id (two's complement of a negative one); absent for a v1 Trap
+  - name: error_status
+    type: MMT_U32_DATA        # error-status; absent for GetBulk and a v1 Trap
+  - name: error_index
+    type: MMT_U32_DATA        # error-index; absent for GetBulk and a v1 Trap
+  - name: non_repeaters
+    type: MMT_U32_DATA        # GetBulk only (RFC 3416 section 4.2.3)
+  - name: max_repetitions
+    type: MMT_U32_DATA        # GetBulk only
+  - name: varbind_count
+    type: MMT_U16_DATA        # the variable bindings complete in the packet
+  - name: oid
+    type: MMT_STRING_DATA     # the first variable binding's name, dotted ("1.3.6.1.2.1.1.5.0"), at most 63 bytes

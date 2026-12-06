@@ -67,6 +67,7 @@ HOOKED = {
     "mongodb": ("PROTO_TCP", "PROTO_UDP"),
     "tcp": ("PROTO_IP", "PROTO_IPV6"),
     "ocpp": ("PROTO_TCP", "PROTO_UDP"),
+    "snmp": ("PROTO_UDP", "PROTO_TCP"),
     "tftp": ("PROTO_UDP", "PROTO_TCP"),
     "tpkt": ("PROTO_TCP", "PROTO_UDP"),
     "websocket": ("PROTO_TCP", "PROTO_UDP"),
@@ -182,7 +183,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 19
+    assert len(NAMES) == 20
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS

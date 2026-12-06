@@ -130,6 +130,7 @@ with the same values.
 | `ocpp` | `handshake-request` | `websocket_example:offset=0` (#96: the frame of `websocket`'s `handshake-request`, through `tcp:dport=80`, with OCPP-J 1.6's handshake offering `ocpp1.6` at WebSocket's first byte: WebSocket claims the session, then OCPP under it, both at the TCP payload) |
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
+| `smtp` | `ehlo` | `tcp:dport=25` (one segment, its own session: a command to port 25) |
 | `snmp` | `get-v1` | `udp:dport=161` (a GetRequest to the agent) |
 | `tcp` | `syn-ack-options` | `ip:proto=6` |
 | `tftp` | `rrq-os-image` | `udp:dport=69` (a read request: the hook claims a request to port 69) |
@@ -524,9 +525,24 @@ RFC; the traces are not committed.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
+| `smtp` | `smtp_example` | 994 | `tcp`, port 25, 587 or 2525 on either side (hook) | per segment, the first command (verb, argument, MAIL FROM and RCPT TO addresses) and the first reply (code, enhanced status, text, the command it answers), their counts, and in message content the MIME type and file name of the first attachment |
 | `snmp` | `snmp_example` | 996 | `udp`, port 161 or 162 on either side, an SNMP message (hook) | version, community, USM user, PDU type, request-id, error-status and -index, GetBulk's non-repeaters and max-repetitions, the variable bindings' count and the first name |
 | `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
 
+- **SMTP** (RFC 5321, RFC 3463, RFC 2920, RFC 3030, RFC 3207, RFC 2045,
+  RFC 2183). A segment with a payload to or from port 25, 587 or 2525
+  claims its session at weight 4. The session's state follows each
+  direction as a stream of lines (a line may span segments; a
+  retransmitted segment reports nothing, a gap drops the line begun
+  before it), matches each reply with the oldest command waiting for one
+  (pipelining; DATA has two, 354 and the final one), and follows the DATA
+  content to its "." line and BDAT chunks by size; after STARTTLS and its
+  220, only `tls` is reported. In message content, each MIME part's
+  headers (folded lines too) give its Content-Type and file name. A
+  packet parsed alone (no session) has no `reply_to`, and a first line
+  that is no command is message content. One session test,
+  `tests/session-enum-then-attachment.yaml`, checks `reply_to`, the
+  retransmission and the DATA state.
 - **SNMP** (RFC 1157, RFC 1901, RFC 3412, RFC 3414, RFC 3416). A UDP
   payload to or from port 161 or 162 whose BER starts an SNMP message (a
   version 0, 1 or 3, then a community and a PDU, or v3's header) claims its

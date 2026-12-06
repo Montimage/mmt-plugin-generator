@@ -1,0 +1,98 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/greeting"
+model: "smtp"
+summary: "The server's greeting, 220 (a reply alone: no command waits for it)"
+bytes:
+  - "32 32 30 20 6d 61 69 6c 2e 6c 61 62 2e 74 65 73"
+  - "74 20 45 53 4d 54 50 20 50 6f 73 74 66 69 78 0d"
+  - "0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G2/traces/smtp-delivery/benign-mail.pcap (sha256 06113223183bb14d9efbb9ed00e8e3664af34b83e20087051a165390a7d3ac0f, real Postfix and swaks), frame 4: the TCP payload, port 25 to 50318"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 3
+      value: 0
+      source: "RFC 5321 section 4.2: a line starting with a 3-digit code is a reply, from the server"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a reply carries no command"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "a reply carries no command"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no MAIL command"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no RCPT command"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no command line"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no command line"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 3
+      value: 220
+      source: "RFC 5321 section 4.2.3: 220 <domain> Service ready; tshark smtp.response.code 220"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "RFC 3463: the text does not start with class.subject.detail"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      offset: 4
+      length: 27
+      value: "6d 61 69 6c 2e 6c 61 62 2e 74 65 73 74 20 45 53 4d 54 50 20 50 6f 73 74 66 69 78"
+      text: "mail.lab.test ESMTP Postfix"
+      source: "RFC 5321 section 4.2: the text after the code and a space (no enhanced status code)"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "the greeting answers no command (RFC 5321 section 3.1); and a packet parsed alone has no command waiting"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 33
+      value: 1
+      source: "one reply, a single line ending in CRLF"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "a server segment carries no message content"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 3
+      value: 0
+      source: "no STARTTLS (RFC 3207)"

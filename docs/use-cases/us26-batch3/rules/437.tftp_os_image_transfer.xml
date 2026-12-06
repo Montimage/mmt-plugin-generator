@@ -1,0 +1,19 @@
+<beginning>
+<!-- Attack: the adversary points a network device's boot configuration at a TFTP server it controls (or plants a modified image on the TFTP server the device already uses), so at the next reload the device netboots an unauthorized operating-system image.
+     Signal: TFTP over UDP to port 69: a read request (opcode 1) or write request (opcode 2) in octet mode whose file name ends in a network-OS image extension (.bin, .pkg, .img, .swi, case-insensitive). Distinctive because day-to-day TFTP on a managed network mostly moves configuration files; a device OS image crossing TFTP is a change event that should match a maintenance window. PXE boot files named *.img (initrd.img) and IP-phone firmware *.bin also match and must be allow-listed by server where they are normal.
+     Strength: policy
+     Sources: https://attack.mitre.org/techniques/T1542/005/ (TFTP boot of an unauthorized network-device image); https://www.rfc-editor.org/rfc/rfc1350.txt (RRQ/WRQ opcode, file name and mode strings); detection: https://attack.mitre.org/techniques/T1542/005/ (DET0582: unusual firmware loads during netbooting, suspicious TFTP traffic)
+     References: ATT&amp;CK T1542.005; CAPEC none found; CVE none found
+     Thresholds: none; one alert per request. An authorized image upgrade over TFTP is the accepted look-alike (allow-list the management server at deployment).
+     Fields: rewritten for mmt-plugin-generator #179 on the tftp_example plugin (TFTP_EXAMPLE, id 995): is_request (RRQ or WRQ), mode (lower-cased by the plugin, RFC 1350 compares it case-insensitively) and extension (the file name's last suffix, lower-cased). No payload parsing, no embedded function. Needs mmtp_tftp_example.so in the MMT-DPI plugin directory and mmt-security's mmt_dpi.h regenerated with it (make gen_dpi, then rebuild compile_rule and mmt_sec_standalone).
+     Evidence: lab/shared/G4 tftp lab, modes tftp-os-image (RRQ) and tftp-os-upload (WRQ) (real tftp-hpa 5.2); benign tftp-config (startup-config.txt, netascii). Same per-trace verdicts as the batch-3 rule 437 on all 57 batch-3 traces. -->
+<property value="THEN" delay_units="s" delay_min="0" delay_max="0" property_id="437" type_property="ATTACK"
+    description="TFTP read/write request for a network-device OS image (.bin/.pkg/.img/.swi, octet) (T1542.005)">
+    <event value="COMPUTE" event_id="1"
+        description="UDP/69 RRQ or WRQ, octet mode, file name ends in .bin, .pkg, .img or .swi"
+        boolean_expression="((udp.dest_port == 69)&amp;&amp;(TFTP_EXAMPLE.is_request == 1)&amp;&amp;(TFTP_EXAMPLE.mode == 'octet')&amp;&amp;((TFTP_EXAMPLE.extension == 'bin')||(TFTP_EXAMPLE.extension == 'pkg')||(TFTP_EXAMPLE.extension == 'img')||(TFTP_EXAMPLE.extension == 'swi')))"/>
+    <event value="COMPUTE" event_id="2"
+        description="addresses"
+        boolean_expression="(ip.src != ip.dst)"/>
+</property>
+</beginning>

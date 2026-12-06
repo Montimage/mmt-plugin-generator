@@ -131,6 +131,7 @@ with the same values.
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
 | `tcp` | `syn-ack-options` | `ip:proto=6` |
+| `tftp` | `rrq-os-image` | `udp:dport=69` (a read request: the hook claims a request to port 69) |
 | `tpkt` | `cr` | `tcp:dport=102` (one segment, no handshake) |
 | `websocket` | `handshake-request` | `tcp:dport=80` (one segment, its own session: the Upgrade request opens it; any port would do) |
 
@@ -504,6 +505,35 @@ Not covered, or open:
   [`docs/use-cases/websocket-ocpp.md`](../docs/use-cases/websocket-ocpp.md)
   (and its findings in #104); the mmt-security rules on these attributes
   are in that repository, not here (above; #97).
+
+## US26 batch 3: plugins for mmt-security rules
+
+Written with `mmt-plugin init` for issues #178-#180: in the US26 batch 3
+benchmark (security-rule-generator#91), mmt-dpi 1.10.3 exposed no field of
+these protocols, so the MMT rules parsed `tcp.p_payload` or
+`udp.p_payload` by hand. Each plugin claims its sessions above TCP or UDP
+before mmt-dpi's own dissector of the protocol (a lower weight), so, with
+the plugin loaded, those sessions report the plugin's protocol and not
+mmt-dpi's (`tftp`, `snmp`, `smtp`, `ldap`, `dcerpc`): a rule on
+mmt-dpi's attributes of that protocol no longer sees them.
+`docs/use-cases/us26-batch3.md` has the rules rewritten on the new fields
+and their replay on the batch-3 traces. The packet tests' bytes are frames
+of those traces (each names its file, sha256 and frame) or packed from the
+RFC; the traces are not committed.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
+
+- **TFTP** (RFC 1350, RFC 2347). A read or write request to port 69 with
+  a file name and one of RFC 1350's modes claims its UDP session at weight
+  4; the server answers from a new port (the transfer identifiers), so
+  each request is recorded in a table of 256 transfers per thread, and a
+  DATA, ACK, ERROR or OACK packet between that client's address and port
+  and the server's address claims the transfer's session (an entry expires
+  120 s after its last packet). `mode` and `extension` (the file name's
+  last suffix) are lower-cased: RFC 1350 compares modes case-insensitively,
+  and a rule compares strings exactly.
 
 ## What the packet tests do not cover
 

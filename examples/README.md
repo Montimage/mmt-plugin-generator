@@ -124,6 +124,7 @@ with the same values.
 | `cpm` | `header` | `udp` |
 | `dns` | `query-a` | `udp:dport=53` (a query: the parent matches the destination port) |
 | `ip` | `udp-df` | `ethernet:ethertype=0x0800` |
+| `ldap` | `bind-simple` | `tcp:dport=389` (one segment, its own session: a request to port 389) |
 | `mongodb` | `op-msg-ping` | `tcp:dport=27017` |
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
@@ -525,10 +526,26 @@ RFC; the traces are not committed.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
+| `ldap` | `ldap_example` | 998 | `tcp`, port 389 or 3268 on either side (hook) | per segment, the first LDAPMessage: messageID, operation, a search's base DN, scope and RFC 4515 filter, the entry it names, the bind type and SASL mechanism, the first result code; the message count; whether the bytes are SASL-wrapped |
 | `smtp` | `smtp_example` | 994 | `tcp`, port 25, 587 or 2525 on either side (hook) | per segment, the first command (verb, argument, MAIL FROM and RCPT TO addresses) and the first reply (code, enhanced status, text, the command it answers), their counts, and in message content the MIME type and file name of the first attachment |
 | `snmp` | `snmp_example` | 996 | `udp`, port 161 or 162 on either side, an SNMP message (hook) | version, community, USM user, PDU type, request-id, error-status and -index, GetBulk's non-repeaters and max-repetitions, the variable bindings' count and the first name |
 | `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
 
+- **LDAP** (RFC 4511, RFC 4515, RFC 4513). A segment with a payload to
+  or from port 389 or 3268 claims its session at weight 4 (mmt-dpi 1.10.3
+  does not classify LDAP on the batch-3 traces at all). The session's
+  state follows each direction as a stream of BER messages (the first
+  16384 bytes of each kept: a longer searchResEntry is read from those),
+  so a message may span segments and several may share one; the first
+  that ends in a segment is reported, `result_code` from the first
+  LDAPResult. `filter` is written as an RFC 4515 string, values escaped,
+  in an `MMT_BINARY_VAR_DATA` (1024 bytes) so a long filter is not cut;
+  `base_dn` and `object_dn` keep their first 63 bytes (an
+  `MMT_STRING_DATA`), and an empty DN is absent. Cleartext only: a
+  direction whose message would not start with a SEQUENCE is SASL-wrapped
+  (a signed or sealed session, RFC 4513 section 5.2.1.3) or TLS, and reports
+  only `sasl_wrapped`. Without a session, `is_client` comes from the
+  operation (a request is the client's).
 - **SMTP** (RFC 5321, RFC 3463, RFC 2920, RFC 3030, RFC 3207, RFC 2045,
   RFC 2183). A segment with a payload to or from port 25, 587 or 2525
   claims its session at weight 4. The session's state follows each

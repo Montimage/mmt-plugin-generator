@@ -1,0 +1,88 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/add-server-object"
+model: "ldap"
+summary: "An addRequest creating a server object in the Configuration partition (DCShadow's first step)"
+bytes:
+  - "30 81 9f 02 01 02 68 81 99 04 59 43 4e 3d 52 4f"
+  - "47 55 45 44 43 2c 43 4e 3d 53 65 72 76 65 72 73"
+  - "2c 43 4e 3d 44 65 66 61 75 6c 74 2d 46 69 72 73"
+  - "74 2d 53 69 74 65 2d 4e 61 6d 65 2c 43 4e 3d 53"
+  - "69 74 65 73 2c 43 4e 3d 43 6f 6e 66 69 67 75 72"
+  - "61 74 69 6f 6e 2c 44 43 3d 6c 61 62 2c 44 43 3d"
+  - "74 65 73 74 30 3c 30 17 04 0b 6f 62 6a 65 63 74"
+  - "43 6c 61 73 73 31 08 04 06 73 65 72 76 65 72 30"
+  - "21 04 0b 64 4e 53 48 6f 73 74 4e 61 6d 65 31 12"
+  - "04 10 72 6f 67 75 65 64 63 2e 6c 61 62 2e 74 65"
+  - "73 74"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/dcshadow.pcap (sha256 4bcffcffa8697dcf80c660506d468931f9fecf7c6045d9b17ea50351bc736cee, real ldapsearch/impacket against Samba 4.19.5 AD DC), frame 27: the TCP payload, port 45196 to 389"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a request (to port 389): the client's (RFC 4511 section 4.1.1)"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 5
+      length: 1
+      value: 2
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 2"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 8
+      source: "RFC 4511 section 4.2: protocolOp tag 0x68, [APPLICATION 8] addRequest; tshark ldap.protocolOp 8"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addRequest"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not in an addRequest"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "not in an addRequest"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      offset: 11
+      length: 63
+      value: "43 4e 3d 52 4f 47 55 45 44 43 2c 43 4e 3d 53 65 72 76 65 72 73 2c 43 4e 3d 44 65 66 61 75 6c 74 2d 46 69 72 73 74 2d 53 69 74 65 2d 4e 61 6d 65 2c 43 4e 3d 53 69 74 65 73 2c 43 4e 3d 43 6f"
+      text: "CN=ROGUEDC,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Co"
+      source: "RFC 4511 section 4.7: the entry, its first 63 bytes; tshark ldap.entry CN=ROGUEDC,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=lab,DC=test"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addRequest"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addRequest"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not in an addRequest"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 162
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

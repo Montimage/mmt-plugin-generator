@@ -1,0 +1,41 @@
+<beginning>
+<!-- Attack: Group Policy Discovery (T1615): PowerShell Get-GPO -All, PowerView Get-DomainGPO or gpresult-style tooling searches Active Directory over LDAP for every groupPolicyContainer object (name, gPCFileSysPath, flags) to map the domain's Group Policy, before reading the GPO files under SYSVOL. Assumption: the capture's "TCP" protocol is cleartext LDAP on TCP 389/3268; a signed and sealed (SASL GSS-SPNEGO) session hides the filter.
+     Signal: LDAP over TCP to port 389 or 3268, client to server: a SearchRequest with scope singleLevel or wholeSubtree whose filter holds the equality assertion objectClass=groupPolicyContainer or objectCategory=groupPolicyContainer (BER OCTET STRING attribute then OCTET STRING value, case-insensitive). Distinctive because it enumerates all GPOs; reading one known GPO by its DN uses a base-scope search, which the rule ignores, and ordinary user and application LDAP traffic does not search for GPO containers.
+     Strength: signature
+     Sources: https://attack.mitre.org/techniques/T1615/ (Get-DomainGPO, gpresult; DET0055 abnormal LDAP queries targeting groupPolicyContainer objects); https://raw.githubusercontent.com/PowerShellMafia/PowerSploit/master/Recon/PowerView.ps1 (Get-DomainGPO LDAP filter objectCategory=groupPolicyContainer); https://www.rfc-editor.org/rfc/rfc4511.txt (SearchRequest baseObject, scope, Filter equalityMatch); detection: https://attack.mitre.org/techniques/T1615/ (monitor LDAP filter activity against groupPolicyContainer)
+     References: ATT&CK T1615; CAPEC none found; CVE none found
+     Thresholds: none: one alert per LDAP segment carrying the search.
+     Fields: rewritten for mmt-plugin-generator #180 on the ldap_example plugin (LDAP_EXAMPLE, id 998): operation 3 (searchRequest), scope (not 0, baseObject) and filter, the RFC 4515 string of the search filter, replace the BER walk of tcp.p_payload. filter is an MMT_BINARY_VAR_DATA (up to 1024 bytes, so a long filter is not cut), which mmt-security passes to the embedded function as the whole length-and-bytes structure. The plugin reports the first LDAPMessage that ends in a segment (the batch-3 requests are one per segment), and reads cleartext LDAP only: a signed or sealed SASL session reports sasl_wrapped. Needs mmtp_ldap_example.so in the MMT-DPI plugin directory and mmt-security's mmt_dpi.h regenerated with it (make gen_dpi, then rebuild compile_rule and mmt_sec_standalone).
+     Evidence: lab/shared/G1 samba-ad/gpo-discovery.pcap (reimplementation of Get-GPO with real ldapsearch, objectClass form) and lab/mmt/G1 gpo-objcat.pcap (real ldapsearch, PowerView objectCategory form, subtree from the domain root); benign: lab/mmt/G1 gpo-base-benign.pcap (base-scope GPO reads), samba-ad/benign.pcap, batch-2 samba-ad trust-discovery.pcap and the cyberlab benign-noise set. Same per-trace verdicts as the batch-3 rule 384 on all 57 batch-3 traces and the lab/mmt/G1 extras. -->
+<property value="THEN" delay_units="s" delay_min="0" delay_max="0" property_id="384" type_property="ATTACK"
+    description="Group Policy discovery (T1615): LDAP subtree/one-level search for all groupPolicyContainer objects (objectClass or objectCategory)">
+    <event value="COMPUTE" event_id="1"
+        description="LDAP SearchRequest, scope not base, filter objectClass/objectCategory = groupPolicyContainer"
+        boolean_expression="(((tcp.dest_port == 389)||(tcp.dest_port == 3268))&amp;&amp;(LDAP_EXAMPLE.operation == 3)&amp;&amp;(LDAP_EXAMPLE.scope != 0)&amp;&amp;(#em_gpo_filter(LDAP_EXAMPLE.filter) == 1))"/>
+    <event value="COMPUTE" event_id="2"
+        description="addresses"
+        boolean_expression="(ip.src != ip.dst)"/>
+</property>
+<embedded_functions><![CDATA[
+#include <ctype.h>
+/* LDAP_EXAMPLE.filter is an MMT_BINARY_VAR_DATA: mmt-security hands the event the whole mmt_binary_var_data_t
+   (a uint32_t length, then up to 1024 bytes, not NUL-terminated), as a pointer. */
+struct em_bv { uint32_t len; unsigned char data[1024]; };
+static inline int em_ci_has( const unsigned char *t, size_t n, const char *lit ){
+	size_t i, j, m = strlen( lit );
+	for( i = 0; i + m <= n; i++ ){
+		for( j = 0; j < m && tolower( t[i + j] ) == lit[j]; j++ );
+		if( j == m ) return 1;
+	}
+	return 0;
+}
+/* the RFC 4515 filter holds the equality assertion objectClass=groupPolicyContainer or objectCategory=groupPolicyContainer (case-insensitive) */
+static inline int em_gpo_filter( const void *filter ){
+	const struct em_bv *f = (const struct em_bv *) filter;
+	size_t n;
+	if( f == NULL ) return 0;
+	n = f->len < sizeof( f->data ) ? f->len : sizeof( f->data );
+	return em_ci_has( f->data, n, "(objectclass=grouppolicycontainer)" ) || em_ci_has( f->data, n, "(objectcategory=grouppolicycontainer)" );
+}
+]]></embedded_functions>
+</beginning>

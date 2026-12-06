@@ -32,11 +32,22 @@ All of it ran in Linux containers on an arm64 host, never on macOS:
   (`validate`, `generate`, `build`, `test`, then `test --sanitize`)
   against mmt-dpi 1.10.2 (the published package, as CI) and 1.10.3, and
   `tests/unit/examples` (with `MMT_GOLDEN_SDK`) against both. Then
-  `skills/mmt-plugin-generator/scripts/pcap_eval.py` ran each plugin over
-  its batch-3 traces through mmt-dpi 1.10.3 and compared its fields with
-  tshark 4.2.2 frame by frame: every expected frame was classified, with no
-  open drift (one accepted: `ldap_example.base_dn` keeps 63 bytes, the
-  limit of `MMT_STRING_DATA`).
+  `skills/mmt-plugin-generator/scripts/pcap_eval.py` ran the five protocol
+  plugins over their batch-3 traces through mmt-dpi 1.10.3 and compared
+  their fields with tshark 4.2.2 frame by frame (SMTP `reply_code` and
+  `command`; TFTP `opcode`, `block`; SNMP `version`, `community`,
+  `pdu_type`, `request_id`, `error_status`, `error_index`; LDAP
+  `message_id`, `operation`, `scope`, `result_code`, `base_dn`; DCE/RPC
+  `ptype`, `call_id`, `context_id`, `opnum`, `interface_uuid`,
+  `auth_level`, `frag_length`): every expected frame was classified, with
+  no open drift. One drift is accepted: `ldap_example.base_dn` keeps 63
+  bytes, the limit of `MMT_STRING_DATA`. On `tftp-config.pcap`, tshark
+  does not follow the configuration transfer by itself (frames 7 and 8,
+  which `-d udp.port==33299,tftp` decodes as DATA and ACK of block 1), so
+  `pcap_eval` warns that the plugin claims them. `dns_answers`' own
+  protocol is never classified on real traffic, so it was checked with
+  `mmt-plugin run --protocol dns` (its six attributes on mmt-dpi's `dns`
+  in every DNS packet of the two DNS traces) and by the rule 440 replay.
 - **The engine.** `attack-us26-b2/mmt:1.2.20`, the batch-3 image (MMT-DPI
   1.10.3 6a0afb46, mmt-security 1.2.20 a78a4fd), and a derived image that
   loads the plugins, built from it with the plugins compiled against its own

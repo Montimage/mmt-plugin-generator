@@ -2,8 +2,10 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and two plugins written with the tool: WebSocket (RFC 6455, #40, below,
-"WebSocket") and OCPP 1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
+and eight plugins written with the tool: WebSocket (RFC 6455, #40, below,
+"WebSocket"), OCPP 1.6-J (#41, below, "OCPP 1.6-J") and the six of US26
+batch 3 (#178-#181, below, "US26 batch 3": SMTP, TFTP, SNMP, LDAP,
+DCE/RPC, and DNS answers added to mmt-dpi's own DNS). Each one builds
 with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
 against mmt-dpi 1.10.2 (WebSocket and OCPP against 1.11.0: OCPP is
 WebSocket's child, #96), with gcc and clang, so
@@ -81,9 +83,11 @@ hook file that includes `tcpip/mmt_tcpip.h` would not compile.
 
 A parent with a fixed header (Ethernet, UDP) is attached by the generated
 code (`parents[].classify`). TCP and IPv4 have a header of variable length,
-so the `tcp`, `tpkt`, `mongodb`, `websocket` and `ocpp` examples attach
-theirs in `<label>_hook_register_parents`. The UDP parents match the destination port
-only, so they classify requests, not the answers.
+so the `tcp`, `tpkt`, `mongodb`, `websocket`, `ocpp`, `smtp`, `ldap` and
+`dcerpc` examples attach
+theirs in `<label>_hook_register_parents`. The UDP parents of `plugin.yaml` match the
+destination port only, so they classify requests, not the answers; the `tftp` and
+`snmp` hooks match either side.
 
 ## Hooks
 

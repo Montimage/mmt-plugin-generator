@@ -1,0 +1,93 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/bind-simple"
+model: "ldap"
+summary: "A simple bindRequest (ldapsearch -x -D)"
+through: "tcp:dport=389"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP destination port 389 (LDAP)"
+  source: "RFC 4511 section 5: LDAP over TCP, port 389"
+bytes:
+  - "30 31 02 01 01 60 2c 02 01 03 04 16 41 64 6d 69"
+  - "6e 69 73 74 72 61 74 6f 72 40 4c 41 42 2e 54 45"
+  - "53 54 80 0f 50 61 73 73 77 30 72 64 21 4c 61 62"
+  - "31 32 33"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/gpo-discovery.pcap (sha256 2d59ee6b13ca813f680f46789950f0caa1c073e46b14df7a793020bfe10298fb, real ldapsearch/impacket against Samba 4.19.5 AD DC), frame 23: the TCP payload, port 56888 to 389"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a request (to port 389): the client's (RFC 4511 section 4.1.1)"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 4
+      length: 1
+      value: 1
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 1"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 5
+      length: 1
+      value: 0
+      source: "RFC 4511 section 4.2: protocolOp tag 0x60, [APPLICATION 0] bindRequest; tshark ldap.protocolOp 0"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a bindRequest"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not in a bindRequest"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "not in a bindRequest"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      offset: 12
+      length: 22
+      value: "41 64 6d 69 6e 69 73 74 72 61 74 6f 72 40 4c 41 42 2e 54 45 53 54"
+      text: "Administrator@LAB.TEST"
+      source: "RFC 4511 section 4.2: the bind name; tshark ldap.name Administrator@LAB.TEST"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      offset: 34
+      length: 1
+      value: "73 69 6d 70 6c 65"
+      text: "simple"
+      source: "RFC 4511 section 4.2: AuthenticationChoice tag 0x80, [0] simple; tshark ldap.authentication 0"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a simple bind has no SASL mechanism"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "a request has no LDAPResult"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 51
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

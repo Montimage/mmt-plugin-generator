@@ -1,0 +1,59 @@
+# Packet test of the dns_answers_example plugin, issue #181.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "dns_answers/a-long-ttl"
+model: "dns_answers"
+summary: "An ordinary answer: one A record, TTL 3600 s (rule 440's benign look-alike)"
+bytes:
+  - "27 fa 85 00 00 01 00 01 00 00 00 01 03 77 77 77"
+  - "04 63 6f 72 70 07 69 6e 76 61 6c 69 64 00 00 01"
+  - "00 01 c0 0c 00 01 00 01 00 00 0e 10 00 04 c6 33"
+  - "64 83 00 00 29 04 d0 00 00 00 00 00 1c 00 0a 00"
+  - "18 3e fb 10 c0 e8 c8 92 20 01 00 00 00 6b 15 1d"
+  - "67 fa ae 14 71 36 2c 85 46"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G4/traces/attack-us26-b3-g4-dns/dns-benign.pcap (sha256 909dddc65b9f05c7d0a8371e7a68efec6f959fcce9158990dabb42af760dd39c, real dnsmasq answers), frame 7: the UDP payload; tshark dns.a 198.51.100.131, dns.resp.ttl 3600"
+expect:
+  protocol: "DNS_ANSWERS_EXAMPLE"
+  proto_id: 999
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "qname"
+      type: "MMT_STRING_DATA"
+      offset: 12
+      length: 18
+      value: "77 77 77 2e 63 6f 72 70 2e 69 6e 76 61 6c 69 64"
+      text: "www.corp.invalid"
+      source: "RFC 1035 section 4.1.2: QNAME, its labels joined by dots, lower-cased (RFC 4343: DNS names compare case-insensitively)"
+    - name: "a_count"
+      type: "MMT_U16_DATA"
+      offset: 34
+      length: 16
+      value: 1
+      source: "RFC 1035 section 4.1.3: 1 answer record of TYPE A (1), CLASS IN (1), RDLENGTH 4"
+    - name: "a_ttl_min"
+      type: "MMT_U32_DATA"
+      offset: 40
+      length: 4
+      value: 3600
+      source: "RFC 1035 section 4.1.3: the smallest TTL of the A records, 3600 s"
+    - name: "a_ttl_max"
+      type: "MMT_U32_DATA"
+      offset: 40
+      length: 4
+      value: 3600
+      source: "the largest TTL of the A records, 3600 s"
+    - name: "a_addresses"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 46
+      length: 4
+      value: "c6 33 64 83"
+      source: "the RDATA of the A records in answer order (RFC 1035 section 3.4.1): 198.51.100.131"
+    - name: "answer_ttl_min"
+      type: "MMT_U32_DATA"
+      offset: 40
+      length: 4
+      value: 3600
+      source: "RFC 1035 section 4.1.3: the smallest TTL of the 1 answer record"

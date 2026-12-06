@@ -1,0 +1,64 @@
+# Packet test of the tftp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "tftp/oack-blksize-tsize"
+model: "tftp"
+summary: "An option acknowledgment with two options, blksize and tsize"
+bytes:
+  - "00 06 62 6c 6b 73 69 7a 65 00 31 34 33 32 00 74"
+  - "73 69 7a 65 00 30 00"
+bytes_source: "packed per RFC 2347 section 3 (OACK: opcode 6, then option NUL value NUL pairs) with the blksize option of RFC 2348 and the tsize option of RFC 2349"
+expect:
+  protocol: "TFTP_EXAMPLE"
+  proto_id: 995
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "opcode"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 6
+      source: "RFC 2347 section 3: opcode 6 (OACK)"
+    - name: "filename"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "only a request has a file name"
+    - name: "extension"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "only a request has a file name"
+    - name: "mode"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "only a request has a mode"
+    - name: "option_count"
+      type: "MMT_U8_DATA"
+      offset: 2
+      length: 21
+      value: 2
+      source: "RFC 2347 section 3: two option/value pairs, blksize 1432 and tsize 0"
+    - name: "block"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "an OACK has no block number"
+    - name: "data_len"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "not a DATA packet"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "error_msg"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "is_request"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 2
+      value: 0
+      source: "opcode 6 is not a request"

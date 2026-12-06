@@ -1,0 +1,77 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/bind-response"
+model: "ldap"
+summary: "A bindResponse, success"
+bytes:
+  - "30 0c 02 01 01 61 07 0a 01 00 04 00 04 00"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/gpo-discovery.pcap (sha256 2d59ee6b13ca813f680f46789950f0caa1c073e46b14df7a793020bfe10298fb, real ldapsearch/impacket against Samba 4.19.5 AD DC), frame 25: the TCP payload, port 389 to 56888"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "a response (from port 389): the server's"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 4
+      length: 1
+      value: 1
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 1"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 5
+      length: 1
+      value: 1
+      source: "RFC 4511 section 4.2: protocolOp tag 0x61, [APPLICATION 1] bindResponse; tshark ldap.protocolOp 1"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a bindResponse"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not in a bindResponse"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "not in a bindResponse"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a bindResponse"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a bindResponse"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a bindResponse"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      offset: 9
+      length: 1
+      value: 0
+      source: "RFC 4511 section 4.1.9: resultCode 0 success; tshark ldap.resultCode 0"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 14
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

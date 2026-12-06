@@ -1,0 +1,89 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/search-substrings-escaped"
+model: "ldap"
+summary: "An or filter with substrings, an equality whose value has (, ) and * (escaped), and a not"
+bytes:
+  - "30 61 02 01 07 63 5c 04 0e 44 43 3d 6c 61 62 2c"
+  - "44 43 3d 74 65 73 74 0a 01 01 0a 01 00 02 01 00"
+  - "02 01 00 01 01 00 a1 35 a4 12 04 02 63 6e 30 0c"
+  - "80 03 61 64 6d 81 01 6e 82 02 30 31 a3 15 04 0b"
+  - "64 65 73 63 72 69 70 74 69 6f 6e 04 06 61 28 62"
+  - "29 2a 63 a2 08 87 06 6d 65 6d 62 65 72 30 04 04"
+  - "02 63 6e"
+bytes_source: "packed per RFC 4511 section 4.5.1 (SearchRequest, messageID 7, base DC=lab,DC=test, singleLevel, an or of substrings [0] adm [1] n [2] 01 on cn, equality description a(b)*c, not present member); tshark 4.2.2 decodes the substrings and equality items (its LDAP dissector then stops on the not item with its own internal assertion, recursion_depth, a dissector bug)"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "to port 389: the client's request (RFC 4511 section 4.1.1)"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 4
+      length: 1
+      value: 7
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 7"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 5
+      length: 1
+      value: 3
+      source: "RFC 4511 section 4.2: protocolOp tag 0x63, [APPLICATION 3] searchRequest; tshark ldap.protocolOp 3"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      offset: 9
+      length: 14
+      value: "44 43 3d 6c 61 62 2c 44 43 3d 74 65 73 74"
+      text: "DC=lab,DC=test"
+      source: "RFC 4511 section 4.5.1.1: baseObject; tshark ldap.baseObject"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      offset: 25
+      length: 1
+      value: 1
+      source: "RFC 4511 section 4.5.1.2: scope 1 singleLevel; tshark ldap.scope 1"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 38
+      length: 55
+      value: "28 7c 28 63 6e 3d 61 64 6d 2a 6e 2a 30 31 29 28 64 65 73 63 72 69 70 74 69 6f 6e 3d 61 5c 32 38 62 5c 32 39 5c 32 61 63 29 28 21 28 6d 65 6d 62 65 72 3d 2a 29 29 29"
+      text: "(|(cn=adm*n*01)(description=a\\28b\\29\\2ac)(!(member=*)))"
+      source: "RFC 4515 section 3: | (or), substring initial*any*final, = (equality), ! (not), =* (present); RFC 4515 section 3 escapes ( ) * in a value as \\28 \\29 \\2a (tshark shows the value unescaped)"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 99
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

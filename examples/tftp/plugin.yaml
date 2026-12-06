@@ -1,0 +1,39 @@
+# TFTP (RFC 1350, options RFC 2347) over UDP, written for issue #179 with
+# mmt-plugin init: mmt-dpi's own "tftp" exposes no field
+# (US26 batch 3, mmt-security rule 437 read udp.p_payload by hand). Every
+# attribute is extracted by a hook (src/tftp_example_impl.c): the strings of a
+# request are NUL-terminated, so no plugin.yaml offset can reach the mode.
+# The classification is a hook too: a read or write request to port 69 claims
+# its UDP session at weight 4, before mmt-dpi's TFTP, and the transfer that
+# follows on other ports (RFC 1350 section 4: the server answers from a new
+# port) is claimed through a small table of the requests seen.
+schema: 1
+protocol:
+  label: "tftp_example"
+  id: 995
+  encoding: network    # big-endian integers
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: udp    # port 69, and the transfers it opens: tftp_example_hook_register_parents
+attributes:
+  - name: opcode
+    type: MMT_U16_DATA        # 1 RRQ, 2 WRQ, 3 DATA, 4 ACK, 5 ERROR, 6 OACK (RFC 1350 section 5, RFC 2347)
+  - name: filename
+    type: MMT_BINARY_VAR_DATA # RRQ/WRQ: the file name as sent, without its NUL (at most 1024 bytes)
+  - name: extension
+    type: MMT_STRING_DATA     # RRQ/WRQ: the file name's last suffix after a dot, lower-cased ("bin"); absent without a dot
+  - name: mode
+    type: MMT_STRING_DATA     # RRQ/WRQ: the transfer mode, lower-cased ("octet", "netascii", "mail"): RFC 1350 compares it case-insensitively
+  - name: option_count
+    type: MMT_U8_DATA         # RRQ/WRQ/OACK: the option name/value pairs after the mode (RFC 2347)
+  - name: block
+    type: MMT_U16_DATA        # DATA/ACK: the block number
+  - name: data_len
+    type: MMT_U16_DATA        # DATA: the data bytes (fewer than 512 ends the transfer)
+  - name: error_code
+    type: MMT_U16_DATA        # ERROR: the error code (0-7 in RFC 1350, 8 in RFC 2347)
+  - name: error_msg
+    type: MMT_STRING_DATA     # ERROR: the message, without its NUL, at most 63 bytes
+  - name: is_request
+    type: MMT_U8_DATA         # 1: an RRQ or WRQ; 0: a packet of a transfer

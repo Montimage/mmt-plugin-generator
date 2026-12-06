@@ -1,0 +1,84 @@
+# Packet test of the snmp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "snmp/get-v3-noauth"
+model: "snmp"
+summary: "An SNMPv3 GetRequest, noAuthNoPriv, user netops"
+bytes:
+  - "30 5e 02 01 03 30 0e 02 01 2a 02 03 00 ff e3 04"
+  - "01 04 02 01 03 04 1f 30 1d 04 09 80 00 1f 88 05"
+  - "01 02 03 04 02 01 01 02 01 64 04 06 6e 65 74 6f"
+  - "70 73 04 00 04 00 30 28 04 09 80 00 1f 88 05 01"
+  - "02 03 04 04 00 a0 19 02 01 2a 02 01 00 02 01 00"
+  - "30 0e 30 0c 06 08 2b 06 01 02 01 01 01 00 05 00"
+bytes_source: "packed per RFC 3412 section 6 (msgVersion 3, msgGlobalData: msgID 42, msgMaxSize 65507, msgFlags 0x04 reportable, msgSecurityModel 3 USM), RFC 3414 section 2.4 (UsmSecurityParameters: engine id 80001f8805 01020304 (enterprise 8072, format 5 octets, RFC 3411 section 5), boots 1, time 100, user netops, empty authentication and privacy parameters) and a plaintext ScopedPDU with a GetRequest for sysDescr.0; tshark 4.2.2 decodes these bytes to the same values"
+expect:
+  protocol: "SNMP_EXAMPLE"
+  proto_id: 996
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "version"
+      type: "MMT_U8_DATA"
+      offset: 4
+      length: 1
+      value: 3
+      source: "RFC 3412 section 6: msgVersion 3 (SNMPv3)"
+    - name: "community"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "SNMPv3 has no community (RFC 3412 section 6)"
+    - name: "user"
+      type: "MMT_STRING_DATA"
+      offset: 44
+      length: 6
+      value: "6e 65 74 6f 70 73"
+      text: "netops"
+      source: "RFC 3414 section 2.4: msgUserName, the fourth field of UsmSecurityParameters"
+    - name: "pdu_type"
+      type: "MMT_U8_DATA"
+      offset: 69
+      length: 1
+      value: 0
+      source: "RFC 3416 section 3 (RFC 1157 section 4.1 for v1): tag 0xa0, [0] GetRequest"
+    - name: "request_id"
+      type: "MMT_U32_DATA"
+      offset: 73
+      length: 1
+      value: 42
+      source: "RFC 3416 section 3: request-id"
+    - name: "error_status"
+      type: "MMT_U32_DATA"
+      offset: 76
+      length: 1
+      value: 0
+      source: "RFC 3416 section 3: error-status"
+    - name: "error_index"
+      type: "MMT_U32_DATA"
+      offset: 79
+      length: 1
+      value: 0
+      source: "RFC 3416 section 3: error-index"
+    - name: "non_repeaters"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "only a GetBulkRequest has non-repeaters"
+    - name: "max_repetitions"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "only a GetBulkRequest has max-repetitions"
+    - name: "varbind_count"
+      type: "MMT_U16_DATA"
+      offset: 80
+      length: 16
+      value: 1
+      source: "the variable-bindings SEQUENCE holds 1 VarBind (RFC 3416 section 3)"
+    - name: "oid"
+      type: "MMT_STRING_DATA"
+      offset: 86
+      length: 8
+      value: "31 2e 33 2e 36 2e 31 2e 32 2e 31 2e 31 2e 31 2e 30"
+      text: "1.3.6.1.2.1.1.1.0"
+      source: "the first VarBind's name, dotted (X.690 section 8.19)"

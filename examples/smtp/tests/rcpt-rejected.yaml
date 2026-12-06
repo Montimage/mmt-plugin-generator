@@ -1,0 +1,104 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/rcpt-rejected"
+model: "smtp"
+summary: "Postfix's 550 5.1.1 rejection of an unknown recipient (rule 398's signal)"
+bytes:
+  - "35 35 30 20 35 2e 31 2e 31 20 3c 61 64 6d 69 6e"
+  - "40 6c 61 62 2e 74 65 73 74 3e 3a 20 52 65 63 69"
+  - "70 69 65 6e 74 20 61 64 64 72 65 73 73 20 72 65"
+  - "6a 65 63 74 65 64 3a 20 55 73 65 72 20 75 6e 6b"
+  - "6e 6f 77 6e 20 69 6e 20 6c 6f 63 61 6c 20 72 65"
+  - "63 69 70 69 65 6e 74 20 74 61 62 6c 65 0d 0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G2/traces/smtp-delivery/email-enum.pcap (sha256 3f2086465fb8c785182f4fe954f47d6f89d3c52b053990cb7c2c4af9d7ef249d, real Postfix and swaks), frame 41: the TCP payload, port 25 to 33386"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 3
+      value: 0
+      source: "a reply, from the server"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no command in a server segment"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "no command in a server segment"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no command in a server segment"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no command in a server segment"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no command in a server segment"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no command in a server segment"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 3
+      value: 550
+      source: "RFC 5321 section 4.2.3: 550 mailbox unavailable; tshark smtp.response.code 550"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      offset: 4
+      length: 5
+      value: "35 2e 31 2e 31"
+      text: "5.1.1"
+      source: "RFC 3463 section 3.2: X.1.1 bad destination mailbox address"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      offset: 10
+      length: 63
+      value: "3c 61 64 6d 69 6e 40 6c 61 62 2e 74 65 73 74 3e 3a 20 52 65 63 69 70 69 65 6e 74 20 61 64 64 72 65 73 73 20 72 65 6a 65 63 74 65 64 3a 20 55 73 65 72 20 75 6e 6b 6e 6f 77 6e 20 69 6e 20 6c"
+      text: "<admin@lab.test>: Recipient address rejected: User unknown in l"
+      source: "the text after the code and the enhanced status code: its first 63 bytes (the plugin keeps 63)"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a packet parsed alone has no command waiting"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 95
+      value: 1
+      source: "one reply line"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "server segment"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 3
+      value: 0
+      source: "no STARTTLS"

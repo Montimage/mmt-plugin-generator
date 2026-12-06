@@ -219,7 +219,7 @@ Unattended runs write each question to `questions.md` and never wait for input o
 src/mmt_plugin/          the mmt-plugin CLI: PDL and plugin.yaml readers, semantics, codegen, SDK profiles, commands
 src/mmt_plugin_agent/    mmt-plugin-agent, the headless skill runner (the agent extra)
 skills/                  the mmt-plugin-generator agent skill and its evals
-examples/                18 complete plugin projects
+examples/                24 complete plugin projects
 ocip-plugin/             the Cisco BroadWorks OCI-P plugin and its work folder
 ndn_src/                 the hand-written NDN example plugin
 tests/                   unit tests (tests/unit/), the corpus, frozen Java output, check scripts
@@ -238,7 +238,7 @@ assets/logo/             brand assets
   JSON Schema.
 - [Migration guide](docs/migration.md): from the Java tool and PDL v1, and
   [what behaves differently](docs/behaviour-changes.md).
-- [Examples](examples/README.md): 18 complete plugin projects, the Java
+- [Examples](examples/README.md): 24 complete plugin projects, the Java
   tool's 16 examples ported, a WebSocket (RFC 6455) plugin and an OCPP
   1.6-J plugin.
 - [Use case: WebSocket and OCPP 1.6-J](docs/use-cases/websocket-ocpp.md):

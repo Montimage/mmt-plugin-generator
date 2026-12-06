@@ -43,9 +43,19 @@ protocol model. A Python rewrite is planned in
   framing itself and links each answer to its CALL's action. Both inflate permessage-deflate
   messages (RFC 7692, #107) with one decoder, `src/ws_inflate.c` and
   `src/ws_inflate.h`, copied byte for byte into each project (a project
-  builds only its own `src/`). Labels are `<protocol>_example`,
-  ids 976-993, profile 1.10.2 pinned (1.11.0 for `websocket` and `ocpp`).
-  All 18 build and pass their packet tests against mmt-dpi 1.10.2 (those
+  builds only its own `src/`). And six for US26 batch 3 (#178-#181,
+  `examples/README.md`, "US26 batch 3"; `docs/use-cases/us26-batch3.md`):
+  `smtp`, `tftp`, `snmp`, `ldap` and `dcerpc` claim their sessions
+  above TCP or UDP before mmt-dpi's dissector (weight 4; `dcerpc` reads
+  SMB2 on port 445 itself), each with session state (`smtp`, `ldap`,
+  `dcerpc`) or a request table (`tftp`), and `dns_answers` (no parent)
+  registers its attributes on mmt-dpi's own `dns`
+  (`docs/extending-builtin-protocols.md`); their packet tests are frames
+  of the batch-3 traces (never committed) or packed from the RFCs, and
+  `smtp` and `dcerpc` have session tests. Labels are
+  `<protocol>_example`, ids 976-999, profile 1.10.2 pinned (1.11.0 for
+  `websocket` and `ocpp`).
+  All 24 build and pass their packet tests against mmt-dpi 1.10.2 (those
   two against 1.11.0; their SDK tests skip on an older SDK);
   `examples/README.md` lists each one's label, id,
   parent, model fixes and hooks. After a generator change (or a version
@@ -590,6 +600,15 @@ protocol model. A Python rewrite is planned in
   holds the two programs it was measured with, `count.c` (libpcap and
   `libmmt_core`) and `tshark_count.py`; neither runs in CI, and the
   captures are never committed.
+- `docs/use-cases/us26-batch3.md` (#178-#181): the six US26 batch-3
+  plugins, the derived mmt-dpi 1.10.3 + mmt-security 1.2.20 image that loads
+  them (`make gen_dpi`), the batch-3 MMT rules rewritten on their fields
+  (`docs/use-cases/us26-batch3/rules/`) and their replay on the batch-3
+  traces (`replay.tsv`); the traces are never committed.
+  `docs/extending-builtin-protocols.md` (#181): how a plugin adds
+  attributes to a protocol mmt-dpi parses (`get_protocol_struct_by_id`,
+  `register_attribute_with_protocol`), what mmt-security can read, the
+  decision per batch-3 field and the proposed mmt-dpi issues.
 - `docs/use-cases/local-models.md` (#163): the DGX Spark local-model
   agent runs: the vLLM and Ollama model setups and context settings, the
   direct `spec-telem` outcomes, the eval tables and the Ollama

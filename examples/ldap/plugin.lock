@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.10.2",
+  "model": {
+    "format": "yaml",
+    "sha256": "407f658dc5a88bbefe9754a3668e49e04d30105fe96e334c138561e356e5c2d7"
+  },
+  "files": [
+    {
+      "path": "generated/ldap_example_mmt_plugin.c",
+      "sha256": "3e60e0f5dcb6889fd8df6d39b42d1fd68df49d33bf8ad6e236209af7d71cec27"
+    },
+    {
+      "path": "generated/ldap_example_mmt_plugin.h",
+      "sha256": "cc02d850b1240b3c6d2eda0e0251c0c2bacecb6abdb61f6d8a06f2273f4d7513"
+    }
+  ]
+}

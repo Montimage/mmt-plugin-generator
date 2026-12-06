@@ -23,6 +23,20 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   site or the workflow, and by manual dispatch; every action is pinned,
   and only the deploy job can write to Pages.
 
+- Six example plugins for the US26 batch 3 MMT rules (#178-#181), all
+  pinned to profile 1.10.2: `examples/smtp` (commands, replies with their
+  enhanced status and the command they answer, MIME attachments),
+  `examples/tftp` (requests and the transfers they open),
+  `examples/snmp` (version, community, PDU type, first OID),
+  `examples/ldap` (search base, scope and RFC 4515 filter, bind type),
+  `examples/dcerpc` (PDU header, opnum and the bound interface, over TCP
+  and SMB2 named pipes) and `examples/dns_answers`, which adds question
+  name, A records and TTLs to mmt-dpi's own `dns`.
+  `docs/use-cases/us26-batch3.md` has the batch-3 rules rewritten on
+  their fields, with the same verdicts on the batch-3 traces;
+  `docs/extending-builtin-protocols.md` says how a plugin extends a
+  protocol mmt-dpi parses and which fields need mmt-dpi changes.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

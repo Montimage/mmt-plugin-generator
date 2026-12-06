@@ -1,0 +1,49 @@
+# Packet test of the dns_answers_example plugin, issue #181.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "dns_answers/query"
+model: "dns_answers"
+summary: "A query: a name, no answer record"
+bytes:
+  - "e0 73 01 20 00 01 00 00 00 00 00 01 03 77 77 77"
+  - "04 66 6c 75 78 07 69 6e 76 61 6c 69 64 00 00 01"
+  - "00 01 00 00 29 04 d0 00 00 00 00 00 0c 00 0a 00"
+  - "08 6c aa e4 10 c5 bd 89 ff"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G4/traces/attack-us26-b3-g4-dns/dns-fastflux.pcap (sha256 f64946f956accbada7beda87fd970b736646aa5ce4ed98a7d151e47741e716d5, real dnsmasq answers), frame 6: the UDP payload; tshark dns.qry.name www.flux.invalid"
+expect:
+  protocol: "DNS_ANSWERS_EXAMPLE"
+  proto_id: 999
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "qname"
+      type: "MMT_STRING_DATA"
+      offset: 12
+      length: 18
+      value: "77 77 77 2e 66 6c 75 78 2e 69 6e 76 61 6c 69 64"
+      text: "www.flux.invalid"
+      source: "RFC 1035 section 4.1.2: QNAME, its labels joined by dots, lower-cased (RFC 4343: DNS names compare case-insensitively)"
+    - name: "a_count"
+      type: "MMT_U16_DATA"
+      offset: 34
+      length: 1
+      value: 0
+      source: "RFC 1035 section 4.1.3: 0 answer records of TYPE A (1), CLASS IN (1), RDLENGTH 4"
+    - name: "a_ttl_min"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "no A record in the answer section"
+    - name: "a_ttl_max"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "no A record in the answer section"
+    - name: "a_addresses"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "no A record in the answer section"
+    - name: "answer_ttl_min"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "ANCOUNT is 0: no answer record"

@@ -1,0 +1,245 @@
+# Session test of examples/smtp, written from RFC 5321, RFC 3463, RFC 2920,
+# RFC 2045 and RFC 2183: its packets run in order, one TCP connection.
+# Format and rules: tests/corpus/README.md, Session files
+schema: 1
+id: "smtp/session-enum-then-attachment"
+model: "smtp"
+summary: "A rejected RCPT probe aborted by RSET, then a pipelined MAIL, RCPT and DATA with a macro attachment: each reply matched with its command"
+source: "RFC 5321 sections 3.3, 4.1.1 and 4.2 (commands, replies in order, 354 before the content, the final dot line), RFC 3463 section 3 (enhanced status codes), RFC 2920 section 3.1 (pipelining), RFC 2045 section 5 and RFC 2183 section 2.3 (Content-Type, folded Content-Disposition filename); replies worded as Postfix 3.8 words them in the US26 batch-3 smtp-delivery traces (security-rule-generator#91); a retransmitted segment (the same sequence number) reports nothing; the SMTP layer's session state, examples/README.md, US26 batch 3"
+session:
+  through: "tcp:dport=25,sport=50318"
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  attributes:
+    - name: "command"
+      type: "MMT_STRING_DATA"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+packets:
+  - open: true
+  - from: "server"
+    text: "220 mail.lab.test ESMTP Postfix\r\n"
+    bytes:
+      - "32 32 30 20 6d 61 69 6c 2e 6c 61 62 2e 74 65 73"
+      - "74 20 45 53 4d 54 50 20 50 6f 73 74 66 69 78 0d"
+      - "0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 220
+  - from: "client"
+    text: "EHLO ws.lab.test\r\n"
+    bytes:
+      - "45 48 4c 4f 20 77 73 2e 6c 61 62 2e 74 65 73 74"
+      - "0d 0a"
+    expect:
+      attributes:
+        - name: "command"
+          value: "45 48 4c 4f"
+          text: "EHLO"
+        - name: "in_data"
+          value: 0
+  - from: "server"
+    text: "250-mail.lab.test\r\n250-PIPELINING\r\n250 ENHANCEDSTATUSCODES\r\n"
+    bytes:
+      - "32 35 30 2d 6d 61 69 6c 2e 6c 61 62 2e 74 65 73"
+      - "74 0d 0a 32 35 30 2d 50 49 50 45 4c 49 4e 49 4e"
+      - "47 0d 0a 32 35 30 20 45 4e 48 41 4e 43 45 44 53"
+      - "54 41 54 55 53 43 4f 44 45 53 0d 0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 250
+        - name: "reply_to"
+          value: "45 48 4c 4f"
+          text: "EHLO"
+  - from: "client"
+    text: "MAIL FROM:<probe@recon.test>\r\n"
+    bytes:
+      - "4d 41 49 4c 20 46 52 4f 4d 3a 3c 70 72 6f 62 65"
+      - "40 72 65 63 6f 6e 2e 74 65 73 74 3e 0d 0a"
+    expect:
+      attributes:
+        - name: "command"
+          value: "4d 41 49 4c"
+          text: "MAIL"
+        - name: "in_data"
+          value: 0
+  - from: "server"
+    text: "250 2.1.0 Ok\r\n"
+    bytes:
+      - "32 35 30 20 32 2e 31 2e 30 20 4f 6b 0d 0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 250
+        - name: "enhanced_status"
+          value: "32 2e 31 2e 30"
+          text: "2.1.0"
+        - name: "reply_to"
+          value: "4d 41 49 4c"
+          text: "MAIL"
+  - from: "client"
+    text: "RCPT TO:<admin@lab.test>\r\n"
+    bytes:
+      - "52 43 50 54 20 54 4f 3a 3c 61 64 6d 69 6e 40 6c"
+      - "61 62 2e 74 65 73 74 3e 0d 0a"
+    expect:
+      attributes:
+        - name: "command"
+          value: "52 43 50 54"
+          text: "RCPT"
+        - name: "rcpt_to"
+          value: "61 64 6d 69 6e 40 6c 61 62 2e 74 65 73 74"
+          text: "admin@lab.test"
+        - name: "in_data"
+          value: 0
+  - from: "client"
+    retransmit: true
+    text: "RCPT TO:<admin@lab.test>\r\n"
+    bytes:
+      - "52 43 50 54 20 54 4f 3a 3c 61 64 6d 69 6e 40 6c"
+      - "61 62 2e 74 65 73 74 3e 0d 0a"
+  - from: "server"
+    text: "550 5.1.1 <admin@lab.test>: Recipient address rejected: User unknown in local recipient table\r\n"
+    bytes:
+      - "35 35 30 20 35 2e 31 2e 31 20 3c 61 64 6d 69 6e"
+      - "40 6c 61 62 2e 74 65 73 74 3e 3a 20 52 65 63 69"
+      - "70 69 65 6e 74 20 61 64 64 72 65 73 73 20 72 65"
+      - "6a 65 63 74 65 64 3a 20 55 73 65 72 20 75 6e 6b"
+      - "6e 6f 77 6e 20 69 6e 20 6c 6f 63 61 6c 20 72 65"
+      - "63 69 70 69 65 6e 74 20 74 61 62 6c 65 0d 0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 550
+        - name: "enhanced_status"
+          value: "35 2e 31 2e 31"
+          text: "5.1.1"
+        - name: "reply_to"
+          value: "52 43 50 54"
+          text: "RCPT"
+  - from: "client"
+    text: "RSET\r\n"
+    bytes:
+      - "52 53 45 54 0d 0a"
+    expect:
+      attributes:
+        - name: "command"
+          value: "52 53 45 54"
+          text: "RSET"
+        - name: "in_data"
+          value: 0
+  - from: "server"
+    text: "250 2.0.0 Ok\r\n"
+    bytes:
+      - "32 35 30 20 32 2e 30 2e 30 20 4f 6b 0d 0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 250
+        - name: "enhanced_status"
+          value: "32 2e 30 2e 30"
+          text: "2.0.0"
+        - name: "reply_to"
+          value: "52 53 45 54"
+          text: "RSET"
+  - from: "client"
+    text: "MAIL FROM:<billing@supplier-invoices.test>\r\nRCPT TO:<alice@lab.test>\r\nDATA\r\n"
+    bytes:
+      - "4d 41 49 4c 20 46 52 4f 4d 3a 3c 62 69 6c 6c 69"
+      - "6e 67 40 73 75 70 70 6c 69 65 72 2d 69 6e 76 6f"
+      - "69 63 65 73 2e 74 65 73 74 3e 0d 0a 52 43 50 54"
+      - "20 54 4f 3a 3c 61 6c 69 63 65 40 6c 61 62 2e 74"
+      - "65 73 74 3e 0d 0a 44 41 54 41 0d 0a"
+    expect:
+      attributes:
+        - name: "command"
+          value: "4d 41 49 4c"
+          text: "MAIL"
+        - name: "rcpt_to"
+          value: "61 6c 69 63 65 40 6c 61 62 2e 74 65 73 74"
+          text: "alice@lab.test"
+        - name: "in_data"
+          value: 0
+  - from: "server"
+    text: "250 2.1.0 Ok\r\n250 2.1.5 Ok\r\n354 End data with <CR><LF>.<CR><LF>\r\n"
+    bytes:
+      - "32 35 30 20 32 2e 31 2e 30 20 4f 6b 0d 0a 32 35"
+      - "30 20 32 2e 31 2e 35 20 4f 6b 0d 0a 33 35 34 20"
+      - "45 6e 64 20 64 61 74 61 20 77 69 74 68 20 3c 43"
+      - "52 3e 3c 4c 46 3e 2e 3c 43 52 3e 3c 4c 46 3e 0d"
+      - "0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 250
+        - name: "enhanced_status"
+          value: "32 2e 31 2e 30"
+          text: "2.1.0"
+        - name: "reply_to"
+          value: "4d 41 49 4c"
+          text: "MAIL"
+  - from: "client"
+    text: "From: billing@supplier-invoices.test\r\nTo: alice@lab.test\r\nSubject: Invoice\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nSee attached.\r\n--b1\r\nContent-Type: application/vnd.ms-excel.sheet.macroEnabled.12;\r\n name=\"q4.xlsm\"\r\nContent-Disposition: attachment;\r\n filename=\"q4.xlsm\"\r\n\r\nUEsDBA==\r\n--b1--\r\n.\r\n"
+    bytes:
+      - "46 72 6f 6d 3a 20 62 69 6c 6c 69 6e 67 40 73 75"
+      - "70 70 6c 69 65 72 2d 69 6e 76 6f 69 63 65 73 2e"
+      - "74 65 73 74 0d 0a 54 6f 3a 20 61 6c 69 63 65 40"
+      - "6c 61 62 2e 74 65 73 74 0d 0a 53 75 62 6a 65 63"
+      - "74 3a 20 49 6e 76 6f 69 63 65 0d 0a 4d 49 4d 45"
+      - "2d 56 65 72 73 69 6f 6e 3a 20 31 2e 30 0d 0a 43"
+      - "6f 6e 74 65 6e 74 2d 54 79 70 65 3a 20 6d 75 6c"
+      - "74 69 70 61 72 74 2f 6d 69 78 65 64 3b 20 62 6f"
+      - "75 6e 64 61 72 79 3d 22 62 31 22 0d 0a 0d 0a 2d"
+      - "2d 62 31 0d 0a 43 6f 6e 74 65 6e 74 2d 54 79 70"
+      - "65 3a 20 74 65 78 74 2f 70 6c 61 69 6e 0d 0a 0d"
+      - "0a 53 65 65 20 61 74 74 61 63 68 65 64 2e 0d 0a"
+      - "2d 2d 62 31 0d 0a 43 6f 6e 74 65 6e 74 2d 54 79"
+      - "70 65 3a 20 61 70 70 6c 69 63 61 74 69 6f 6e 2f"
+      - "76 6e 64 2e 6d 73 2d 65 78 63 65 6c 2e 73 68 65"
+      - "65 74 2e 6d 61 63 72 6f 45 6e 61 62 6c 65 64 2e"
+      - "31 32 3b 0d 0a 20 6e 61 6d 65 3d 22 71 34 2e 78"
+      - "6c 73 6d 22 0d 0a 43 6f 6e 74 65 6e 74 2d 44 69"
+      - "73 70 6f 73 69 74 69 6f 6e 3a 20 61 74 74 61 63"
+      - "68 6d 65 6e 74 3b 0d 0a 20 66 69 6c 65 6e 61 6d"
+      - "65 3d 22 71 34 2e 78 6c 73 6d 22 0d 0a 0d 0a 55"
+      - "45 73 44 42 41 3d 3d 0d 0a 2d 2d 62 31 2d 2d 0d"
+      - "0a 2e 0d 0a"
+    expect:
+      attributes:
+        - name: "in_data"
+          value: 1
+        - name: "filename"
+          value: "71 34 2e 78 6c 73 6d"
+          text: "q4.xlsm"
+        - name: "attachment_count"
+          value: 1
+  - from: "server"
+    text: "250 2.0.0 Ok: queued as 4F60A6023421\r\n"
+    bytes:
+      - "32 35 30 20 32 2e 30 2e 30 20 4f 6b 3a 20 71 75"
+      - "65 75 65 64 20 61 73 20 34 46 36 30 41 36 30 32"
+      - "33 34 32 31 0d 0a"
+    expect:
+      attributes:
+        - name: "reply_code"
+          value: 250
+        - name: "enhanced_status"
+          value: "32 2e 30 2e 30"
+          text: "2.0.0"
+        - name: "reply_to"
+          value: "44 41 54 41"
+          text: "DATA"

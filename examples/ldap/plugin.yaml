@@ -1,0 +1,45 @@
+# LDAP (RFC 4511) over TCP, cleartext, written for issue #180 with
+# mmt-plugin init: mmt-dpi 1.10.3 does not classify LDAP on the batch-3
+# traces, and its "ldap" exposes no field (US26 batch 3: mmt-security rule
+# 384 walked the BER of tcp.p_payload by hand). Every attribute is extracted
+# by a hook (src/ldap_example_impl.c): a session's state follows each
+# direction as a stream of BER LDAPMessages (one may span segments, several
+# may share one). A segment reports the first message that ends in it, and
+# counts them. After a SASL bind that negotiated a security layer
+# (signing, sealing: GSS-SPNEGO, GSSAPI), the messages are wrapped and
+# nothing but sasl_wrapped is read.
+schema: 1
+protocol:
+  label: "ldap_example"
+  id: 998
+  session_context: true   # the session data hooks keep the per-direction state
+  encoding: network
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: tcp    # ports 389 and 3268, either side: ldap_example_hook_register_parents
+attributes:
+  - name: is_client
+    type: MMT_U8_DATA         # 1: client to server (requests); 0: server to client (by port; without a session, by the first message's operation)
+  - name: message_id
+    type: MMT_U32_DATA        # the first message that ends in the segment: its messageID
+  - name: operation
+    type: MMT_U8_DATA         # its protocolOp's [APPLICATION n] number: 0 bindRequest, 1 bindResponse, 2 unbindRequest, 3 searchRequest, 4 searchResEntry, 5 searchResDone, 6 modifyRequest, 8 addRequest, 10 delRequest, 12 modDNRequest, 14 compareRequest, 16 abandonRequest, 23 extendedReq, 24 extendedResp (RFC 4511 section 4.2-4.14)
+  - name: base_dn
+    type: MMT_STRING_DATA     # searchRequest: the baseObject, its first 63 bytes (an MMT_STRING_DATA's limit: the most specific RDNs); absent when empty (the root DSE)
+  - name: scope
+    type: MMT_U8_DATA         # searchRequest: 0 baseObject, 1 singleLevel, 2 wholeSubtree
+  - name: filter
+    type: MMT_BINARY_VAR_DATA # searchRequest: the filter as an RFC 4515 string ("(&(objectClass=user)(cn=a*))"), at most 1024 bytes
+  - name: object_dn
+    type: MMT_STRING_DATA     # the entry a bind, modify, add, delete, modify DN, compare or searchResEntry names, its first 63 bytes; absent when empty
+  - name: bind_type
+    type: MMT_STRING_DATA     # bindRequest: "simple" or "sasl"
+  - name: sasl_mechanism
+    type: MMT_STRING_DATA     # bindRequest with SASL: the mechanism ("GSS-SPNEGO")
+  - name: result_code
+    type: MMT_U32_DATA        # the first LDAPResult (of a response) that ends in the segment: its resultCode (0 success, 49 invalidCredentials, ...)
+  - name: message_count
+    type: MMT_U16_DATA        # the LDAPMessages that end in the segment
+  - name: sasl_wrapped
+    type: MMT_U8_DATA         # 1: the bytes are SASL-wrapped (a security layer after a SASL bind, RFC 4513 section 5.2.1.3): nothing else is read

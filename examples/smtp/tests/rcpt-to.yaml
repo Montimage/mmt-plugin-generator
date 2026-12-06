@@ -1,0 +1,105 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/rcpt-to"
+model: "smtp"
+summary: "RCPT TO with a forward-path"
+bytes:
+  - "52 43 50 54 20 54 4f 3a 3c 62 6f 62 40 6c 61 62"
+  - "2e 74 65 73 74 3e 0d 0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G2/traces/smtp-delivery/benign-mail.pcap (sha256 06113223183bb14d9efbb9ed00e8e3664af34b83e20087051a165390a7d3ac0f, real Postfix and swaks), frame 11: the TCP payload, port 50318 to 25"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "a client command"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 4
+      value: "52 43 50 54"
+      text: "RCPT"
+      source: "RFC 5321 section 4.1.1.3; tshark smtp.req.command RCPT"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 5
+      length: 17
+      value: "54 4f 3a 3c 62 6f 62 40 6c 61 62 2e 74 65 73 74 3e"
+      text: "TO:<bob@lab.test>"
+      source: "RFC 5321 section 4.1.1.3: \"TO:\" forward-path; tshark smtp.req.parameter"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not a MAIL command"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      offset: 9
+      length: 12
+      value: "62 6f 62 40 6c 61 62 2e 74 65 73 74"
+      text: "bob@lab.test"
+      source: "RFC 5321 section 4.1.2: the Mailbox between < and >"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 24
+      value: 1
+      source: "one command line"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 24
+      value: 1
+      source: "one RCPT command"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 24
+      value: 0
+      source: "a command"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 0
+      source: "no STARTTLS"

@@ -2,8 +2,10 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and two plugins written with the tool: WebSocket (RFC 6455, #40, below,
-"WebSocket") and OCPP 1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
+and eight plugins written with the tool: WebSocket (RFC 6455, #40, below,
+"WebSocket"), OCPP 1.6-J (#41, below, "OCPP 1.6-J") and the six of US26
+batch 3 (#178-#181, below, "US26 batch 3": SMTP, TFTP, SNMP, LDAP,
+DCE/RPC, and DNS answers added to mmt-dpi's own DNS). Each one builds
 with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
 against mmt-dpi 1.10.2 (WebSocket and OCPP against 1.11.0: OCPP is
 WebSocket's child, #96), with gcc and clang, so
@@ -81,9 +83,11 @@ hook file that includes `tcpip/mmt_tcpip.h` would not compile.
 
 A parent with a fixed header (Ethernet, UDP) is attached by the generated
 code (`parents[].classify`). TCP and IPv4 have a header of variable length,
-so the `tcp`, `tpkt`, `mongodb`, `websocket` and `ocpp` examples attach
-theirs in `<label>_hook_register_parents`. The UDP parents match the destination port
-only, so they classify requests, not the answers.
+so the `tcp`, `tpkt`, `mongodb`, `websocket`, `ocpp`, `smtp`, `ldap` and
+`dcerpc` examples attach
+theirs in `<label>_hook_register_parents`. The UDP parents of `plugin.yaml` match the
+destination port only, so they classify requests, not the answers; the `tftp` and
+`snmp` hooks match either side.
 
 ## Hooks
 
@@ -122,15 +126,20 @@ with the same values.
 | `arp` | `request-ethernet-ipv4` | `ethernet:ethertype=0x0806` |
 | `cam` | `header` | `udp` (any port: the classify matches the payload) |
 | `cpm` | `header` | `udp` |
+| `dcerpc` | `bind-epmapper` | `tcp:dport=135` (one segment, its own session: a bind to the endpoint mapper) |
 | `dns` | `query-a` | `udp:dport=53` (a query: the parent matches the destination port) |
 | `ip` | `udp-df` | `ethernet:ethertype=0x0800` |
+| `ldap` | `bind-simple` | `tcp:dport=389` (one segment, its own session: a request to port 389) |
 | `mongodb` | `op-msg-ping` | `tcp:dport=27017` |
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
 | `ocpp` | `handshake-request` | `websocket_example:offset=0` (#96: the frame of `websocket`'s `handshake-request`, through `tcp:dport=80`, with OCPP-J 1.6's handshake offering `ocpp1.6` at WebSocket's first byte: WebSocket claims the session, then OCPP under it, both at the TCP payload) |
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
+| `smtp` | `ehlo` | `tcp:dport=25` (one segment, its own session: a command to port 25) |
+| `snmp` | `get-v1` | `udp:dport=161` (a GetRequest to the agent) |
 | `tcp` | `syn-ack-options` | `ip:proto=6` |
+| `tftp` | `rrq-os-image` | `udp:dport=69` (a read request: the hook claims a request to port 69) |
 | `tpkt` | `cr` | `tcp:dport=102` (one segment, no handshake) |
 | `websocket` | `handshake-request` | `tcp:dport=80` (one segment, its own session: the Upgrade request opens it; any port would do) |
 
@@ -504,6 +513,106 @@ Not covered, or open:
   [`docs/use-cases/websocket-ocpp.md`](../docs/use-cases/websocket-ocpp.md)
   (and its findings in #104); the mmt-security rules on these attributes
   are in that repository, not here (above; #97).
+
+## US26 batch 3: plugins for mmt-security rules
+
+Written with `mmt-plugin init` for issues #178-#181: in the US26 batch 3
+benchmark (security-rule-generator#91), mmt-dpi 1.10.3 exposed no field of
+these protocols, so the MMT rules parsed `tcp.p_payload` or
+`udp.p_payload` by hand. Each plugin but `dns_answers` (below) claims its sessions above TCP or UDP
+before mmt-dpi's own dissector of the protocol (a lower weight), so, with
+the plugin loaded, those sessions report the plugin's protocol and not
+mmt-dpi's (`tftp`, `snmp`, `smtp`, `ldap`, `dcerpc`): a rule on
+mmt-dpi's attributes of that protocol no longer sees them.
+`docs/use-cases/us26-batch3.md` has the rules rewritten on the new fields
+and their replay on the batch-3 traces. The packet tests' bytes are frames
+of those traces (each names its file, sha256 and frame) or packed from the
+RFC; the traces are not committed.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `dns_answers` | `dns_answers_example` | 999 | none: it adds its attributes to mmt-dpi's own `dns` (hook) | on mmt-dpi's `dns`, as `dns.qname`, `dns.a_count`, ...: the first question's name, the answer section's A records (count, smallest and largest TTL, addresses) and its smallest TTL |
+| `dcerpc` | `dcerpc_example` | 997 | `tcp`: port 445 (SMB2), port 135, or a bind or alter_context on any port (hook) | per segment, the first PDU: type, flags, call_id, context, opnum (a response's from its request), the interface its context was bound to (UUID, version, name, per connection and SMB2 pipe), the verifier's auth type and level; the SMB2 pipe's name; the PDU count; whether an SMB2 message is encrypted |
+| `ldap` | `ldap_example` | 998 | `tcp`, port 389 or 3268 on either side (hook) | per segment, the first LDAPMessage: messageID, operation, a search's base DN, scope and RFC 4515 filter, the entry it names, the bind type and SASL mechanism, the first result code; the message count; whether the bytes are SASL-wrapped |
+| `smtp` | `smtp_example` | 994 | `tcp`, port 25, 587 or 2525 on either side (hook) | per segment, the first command (verb, argument, MAIL FROM and RCPT TO addresses) and the first reply (code, enhanced status, text, the command it answers), their counts, and in message content the MIME type and file name of the first attachment |
+| `snmp` | `snmp_example` | 996 | `udp`, port 161 or 162 on either side, an SNMP message (hook) | version, community, USM user, PDU type, request-id, error-status and -index, GetBulk's non-repeaters and max-repetitions, the variable bindings' count and the first name |
+| `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
+
+- **DNS answers** (RFC 1035; issue #181). Not a protocol of its own: an
+  extension of mmt-dpi's `dns`, which parses DNS but gives rules no
+  question name, no TTL and its answers only as an `MMT_DATA_POINTER`.
+  `dns_answers_example_hook_register_parents` registers the six
+  attributes, with the same extraction hooks, on mmt-dpi's `PROTO_DNS`
+  (`get_protocol_struct_by_id`, `register_attribute_with_protocol`,
+  ids 101 to 106), so rules read `dns.qname`, `dns.a_count`,
+  `dns.a_ttl_max`, ...; the plugin's own protocol, which nothing
+  classifies on real traffic, carries them for the packet tests.
+  mmt-dpi keeps classifying DNS, so its rules on `dns.*` are unchanged.
+  `docs/extending-builtin-protocols.md` says when an extension works.
+- **DCE/RPC** (C706 chapter 12, MS-RPCE, MS-SMB2). A segment with a
+  payload to or from port 445 or 135, or one that starts with a bind or
+  alter_context PDU (the endpoints the mapper hands out), claims its
+  session at weight 4, so, with the plugin loaded, mmt-dpi's `smb` no
+  longer sees a port-445 session (no batch-3 rule reads `smb.*`). On
+  445 the plugin reads SMB2 itself: CREATE names a pipe (its FileId from
+  the response, by MessageId), and PDUs ride in WRITE requests, READ
+  responses (their request's FileId) and IOCTL FSCTL_PIPE_TRANSCEIVE.
+  Each pipe, and each direct TCP connection, is a channel that records
+  which interface each presentation context was bound to and which opnum
+  each call carries, so a request reports its interface (svcctl and winreg
+  on two pipes of one SMB connection stay apart) and a response its
+  opnum. Each direction is a stream of units (SMB2 messages or PDUs), the
+  first 1024 bytes of each read. A sealed PDU (auth_level 6) still shows
+  its header; an encrypted SMB2 message (SMB 3 transform header) shows
+  only `smb2_encrypted`. Two session tests replay frames of the
+  batch-3 traces: DCShadow's DRSUAPI connection and the svcctl and winreg
+  pipes.
+- **LDAP** (RFC 4511, RFC 4515, RFC 4513). A segment with a payload to
+  or from port 389 or 3268 claims its session at weight 4 (mmt-dpi 1.10.3
+  does not classify LDAP on the batch-3 traces at all). The session's
+  state follows each direction as a stream of BER messages (the first
+  16384 bytes of each kept: a longer searchResEntry is read from those),
+  so a message may span segments and several may share one; the first
+  that ends in a segment is reported, `result_code` from the first
+  LDAPResult. `filter` is written as an RFC 4515 string, values escaped,
+  in an `MMT_BINARY_VAR_DATA` (1024 bytes) so a long filter is not cut;
+  `base_dn` and `object_dn` keep their first 63 bytes (an
+  `MMT_STRING_DATA`), and an empty DN is absent. Cleartext only: a
+  direction whose message would not start with a SEQUENCE is SASL-wrapped
+  (a signed or sealed session, RFC 4513 section 5.2.1.3) or TLS, and reports
+  only `sasl_wrapped`. Without a session, `is_client` comes from the
+  operation (a request is the client's).
+- **SMTP** (RFC 5321, RFC 3463, RFC 2920, RFC 3030, RFC 3207, RFC 2045,
+  RFC 2183). A segment with a payload to or from port 25, 587 or 2525
+  claims its session at weight 4. The session's state follows each
+  direction as a stream of lines (a line may span segments; a
+  retransmitted segment reports nothing, a gap drops the line begun
+  before it), matches each reply with the oldest command waiting for one
+  (pipelining; DATA has two, 354 and the final one), and follows the DATA
+  content to its "." line and BDAT chunks by size; after STARTTLS and its
+  220, only `tls` is reported. In message content, each MIME part's
+  headers (folded lines too) give its Content-Type and file name. A
+  packet parsed alone (no session) has no `reply_to`, and a first line
+  that is no command is message content. One session test,
+  `tests/session-enum-then-attachment.yaml`, checks `reply_to`, the
+  retransmission and the DATA state.
+- **SNMP** (RFC 1157, RFC 1901, RFC 3412, RFC 3414, RFC 3416). A UDP
+  payload to or from port 161 or 162 whose BER starts an SNMP message (a
+  version 0, 1 or 3, then a community and a PDU, or v3's header) claims its
+  session at weight 4. The hooks decode the BER of each packet: an
+  encrypted v3 ScopedPDU leaves the PDU's attributes absent (the USM user
+  is still read), and the variable bindings count only those complete in
+  the captured bytes. `oid` is dotted and, like `community` and `user`,
+  at most 63 bytes.
+- **TFTP** (RFC 1350, RFC 2347). A read or write request to port 69 with
+  a file name and one of RFC 1350's modes claims its UDP session at weight
+  4; the server answers from a new port (the transfer identifiers), so
+  each request is recorded in a table of 256 transfers per thread, and a
+  DATA, ACK, ERROR or OACK packet between that client's address and port
+  and the server's address claims the transfer's session (an entry expires
+  120 s after its last packet). `mode` and `extension` (the file name's
+  last suffix) are lower-cased: RFC 1350 compares modes case-insensitively,
+  and a rule compares strings exactly.
 
 ## What the packet tests do not cover
 

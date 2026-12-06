@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.10.2",
+  "model": {
+    "format": "yaml",
+    "sha256": "9341e86ff21343bee0ec3f348c21fea3bc740f063a19ccdb79e995f994022523"
+  },
+  "files": [
+    {
+      "path": "generated/dns_answers_example_mmt_plugin.c",
+      "sha256": "d1b805aa326a706d2628b647f6d1fa4da484e50260f5d5d6f80dfcca513b8f58"
+    },
+    {
+      "path": "generated/dns_answers_example_mmt_plugin.h",
+      "sha256": "cecdb3d6d68c2282869ac9bfa1d26f0a22a7dd22621c56e89ac4dcb3c300f543"
+    }
+  ]
+}

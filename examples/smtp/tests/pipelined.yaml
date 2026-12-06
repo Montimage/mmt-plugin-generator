@@ -1,0 +1,112 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/pipelined"
+model: "smtp"
+summary: "MAIL, two RCPTs and DATA in one segment (PIPELINING)"
+bytes:
+  - "4d 41 49 4c 20 46 52 4f 4d 3a 3c 63 61 72 6f 6c"
+  - "40 65 78 61 6d 70 6c 65 2e 6f 72 67 3e 0d 0a 52"
+  - "43 50 54 20 54 4f 3a 3c 64 61 6e 40 65 78 61 6d"
+  - "70 6c 65 2e 63 6f 6d 3e 0d 0a 52 43 50 54 20 54"
+  - "4f 3a 3c 65 72 69 6e 40 65 78 61 6d 70 6c 65 2e"
+  - "63 6f 6d 3e 0d 0a 44 41 54 41 0d 0a"
+bytes_source: "packed per RFC 2920 section 3.1 (a client may send MAIL, RCPT and DATA without waiting for replies) with RFC 5321 section 4.1.1 command syntax"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "client commands"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 4
+      value: "4d 41 49 4c"
+      text: "MAIL"
+      source: "the first command of the segment"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 5
+      length: 24
+      value: "46 52 4f 4d 3a 3c 63 61 72 6f 6c 40 65 78 61 6d 70 6c 65 2e 6f 72 67 3e"
+      text: "FROM:<carol@example.org>"
+      source: "its argument"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      offset: 11
+      length: 17
+      value: "63 61 72 6f 6c 40 65 78 61 6d 70 6c 65 2e 6f 72 67"
+      text: "carol@example.org"
+      source: "RFC 5321 section 4.1.2: the reverse-path's Mailbox"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      offset: 40
+      length: 15
+      value: "64 61 6e 40 65 78 61 6d 70 6c 65 2e 63 6f 6d"
+      text: "dan@example.com"
+      source: "the first RCPT's forward-path"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 92
+      value: 4
+      source: "four command lines: MAIL, RCPT, RCPT, DATA"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 92
+      value: 2
+      source: "two RCPT commands"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 92
+      value: 0
+      source: "commands; the content follows the 354 reply to DATA (RFC 5321 section 4.1.1.4)"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 0
+      source: "no STARTTLS"

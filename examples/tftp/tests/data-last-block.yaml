@@ -1,0 +1,70 @@
+# Packet test of the tftp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "tftp/data-last-block"
+model: "tftp"
+summary: "The image transfer's last DATA block, 97, with 92 bytes"
+bytes:
+  - "00 03 00 61 9a 70 4b 6c 1c ca 7c 0d 2f 63 ad 90"
+  - "f6 a5 36 94 7e 17 27 bc 5b cc a6 6f 8f 35 ce 7a"
+  - "ac cf b9 7b ac fb 11 e3 7b 95 18 f1 00 dd 18 ce"
+  - "36 a9 d3 51 10 7b 33 9d 9e fe 0d 80 13 57 05 7c"
+  - "2a 35 e8 1b f6 27 c5 ab f2 dd 49 2f 9e d8 b2 3e"
+  - "e2 87 56 bc b0 58 ec a2 8f 01 bc 88 96 88 78 df"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G4/traces/attack-us26-b3-g4-tftp/tftp-os-image.pcap (sha256 53757fbeb203fdd8d95477ce1775853da2e60222397110bfd25e44e69337c12e, real tftp-hpa 5.2), frame 199: the UDP payload, from the server's transfer port 47674 to the client's 48717"
+expect:
+  protocol: "TFTP_EXAMPLE"
+  proto_id: 995
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "opcode"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 3
+      source: "RFC 1350 section 5: opcode 3 (DATA); tshark tftp.opcode 3"
+    - name: "filename"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "only a request has a file name"
+    - name: "extension"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "only a request has a file name"
+    - name: "mode"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "only a request has a mode"
+    - name: "option_count"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "only a request or an OACK has options"
+    - name: "block"
+      type: "MMT_U16_DATA"
+      offset: 2
+      length: 2
+      value: 97
+      source: "RFC 1350 section 5: block 0x0061; tshark tftp.block 97"
+    - name: "data_len"
+      type: "MMT_U16_DATA"
+      offset: 4
+      length: 92
+      value: 92
+      source: "RFC 1350 section 6: 92 bytes, fewer than 512, so the last block"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "error_msg"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "is_request"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 2
+      value: 0
+      source: "opcode 3 is not a request"

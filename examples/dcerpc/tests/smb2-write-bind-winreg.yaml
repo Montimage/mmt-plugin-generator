@@ -1,0 +1,120 @@
+# Packet test of the dcerpc_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "dcerpc/smb2-write-bind-winreg"
+model: "dcerpc"
+summary: "A bind to WINREG (MS-RRP) in an SMB2 WRITE on a named pipe"
+bytes:
+  - "00 00 00 b8 fe 53 4d 42 40 00 01 00 00 00 00 00"
+  - "09 00 7f 00 08 00 00 00 00 00 00 00 4b 00 00 00"
+  - "00 00 00 00 00 00 00 00 57 03 a5 be 3a 7f 05 22"
+  - "00 00 00 00 9c 54 ff 9d 2b 30 34 48 e9 af 74 1e"
+  - "db b2 98 ca 31 00 70 00 48 00 00 00 00 00 00 00"
+  - "00 00 00 00 4c b7 b1 9a 00 00 00 00 22 67 dd 1c"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 00 00 05 00 0b 03 10 00 00 00 48 00 00 00"
+  - "01 00 00 00 b8 10 b8 10 00 00 00 00 01 00 00 00"
+  - "00 00 01 00 01 d0 8c 33 44 22 f1 31 aa aa 90 00"
+  - "38 00 10 03 01 00 00 00 04 5d 88 8a eb 1c c9 11"
+  - "9f e8 08 00 2b 10 48 60 02 00 00 00"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/winreg-modify.pcap (sha256 1821380090b8b67a31bf814ebd0571132cd75cee1eaa65fd34610ca5bbd871c7, real impacket 0.12.0 reg.py against a real Samba 4.19.5 AD DC), frame 61: the TCP payload, port 48462 to 445"
+expect:
+  protocol: "DCERPC_EXAMPLE"
+  proto_id: 997
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "transport"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 4
+      value: "73 6d 62 32"
+      text: "smb2"
+      source: "MS-SMB2 section 2.2.1: an SMB2 header (FE 'SMB') after a session message header (RFC 1002 section 4.3.1)"
+    - name: "pipe"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a packet read alone has not seen the pipe's SMB2 CREATE (the session tests check pipe)"
+    - name: "ptype"
+      type: "MMT_U8_DATA"
+      offset: 118
+      length: 1
+      value: 11
+      source: "C706 section 12.6.4: PTYPE 11 (bind); tshark dcerpc.pkt_type 11"
+    - name: "flags"
+      type: "MMT_U8_DATA"
+      offset: 119
+      length: 1
+      value: 3
+      source: "C706 section 12.6.3.1: pfc_flags 0x03 (first and last fragment); tshark dcerpc.cn_flags"
+    - name: "first_frag"
+      type: "MMT_U8_DATA"
+      offset: 119
+      length: 1
+      value: 1
+      source: "pfc_flags bit 0x01, PFC_FIRST_FRAG (C706 section 12.6.3.1)"
+    - name: "call_id"
+      type: "MMT_U32_DATA"
+      offset: 128
+      length: 4
+      value: 1
+      source: "C706 section 12.6.3.1: call_id; tshark dcerpc.cn_call_id 1"
+    - name: "frag_length"
+      type: "MMT_U16_DATA"
+      offset: 124
+      length: 2
+      value: 72
+      source: "C706 section 12.6.3.1: frag_length (little-endian, drep 0x10); tshark dcerpc.cn_frag_len 72"
+    - name: "context_id"
+      type: "MMT_U16_DATA"
+      offset: 144
+      length: 2
+      value: 0
+      source: "C706 section 12.6.4.3 p_cont_elem_t: 0; tshark dcerpc.cn_ctx_id 0"
+    - name: "opnum"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "only a request carries an opnum; a packet read alone has no request to match a response with"
+    - name: "interface_uuid"
+      type: "MMT_STRING_DATA"
+      offset: 148
+      length: 16
+      value: "33 33 38 63 64 30 30 31 2d 32 32 34 34 2d 33 31 66 31 2d 61 61 61 61 2d 39 30 30 30 33 38 30 30 31 30 30 33"
+      text: "338cd001-2244-31f1-aaaa-900038001003"
+      source: "C706 section 12.6.3.1 p_syntax_id_t: the abstract syntax UUID as RFC 4122 text (first three fields little-endian, drep 0x10); tshark dcerpc.cn_bind_to_uuid 338cd001-2244-31f1-aaaa-900038001003"
+    - name: "interface_version"
+      type: "MMT_STRING_DATA"
+      offset: 164
+      length: 4
+      value: "31 2e 30"
+      text: "1.0"
+      source: "p_syntax_id_t if_version: major 1, minor 0; tshark dcerpc.cn_bind_if_ver"
+    - name: "interface_name"
+      type: "MMT_STRING_DATA"
+      offset: 148
+      length: 16
+      value: "77 69 6e 72 65 67"
+      text: "winreg"
+      source: "the interface's name: MS-RRP section 2.1"
+    - name: "auth_type"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "auth_length is 0: no verifier"
+    - name: "auth_level"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "auth_length is 0: no verifier"
+    - name: "pdu_count"
+      type: "MMT_U16_DATA"
+      offset: 116
+      length: 72
+      value: 1
+      source: "one PDU in the segment"
+    - name: "smb2_encrypted"
+      type: "MMT_U8_DATA"
+      offset: 4
+      length: 4
+      value: 0
+      source: "MS-SMB2 section 2.2.1: FE 'SMB', not a transform header (FD 'SMB', section 2.2.41)"

@@ -122,6 +122,7 @@ with the same values.
 | `arp` | `request-ethernet-ipv4` | `ethernet:ethertype=0x0806` |
 | `cam` | `header` | `udp` (any port: the classify matches the payload) |
 | `cpm` | `header` | `udp` |
+| `dcerpc` | `bind-epmapper` | `tcp:dport=135` (one segment, its own session: a bind to the endpoint mapper) |
 | `dns` | `query-a` | `udp:dport=53` (a query: the parent matches the destination port) |
 | `ip` | `udp-df` | `ethernet:ethertype=0x0800` |
 | `ldap` | `bind-simple` | `tcp:dport=389` (one segment, its own session: a request to port 389) |
@@ -526,11 +527,30 @@ RFC; the traces are not committed.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
+| `dcerpc` | `dcerpc_example` | 997 | `tcp`: port 445 (SMB2), port 135, or a bind or alter_context on any port (hook) | per segment, the first PDU: type, flags, call_id, context, opnum (a response's from its request), the interface its context was bound to (UUID, version, name, per connection and SMB2 pipe), the verifier's auth type and level; the SMB2 pipe's name; the PDU count; whether an SMB2 message is encrypted |
 | `ldap` | `ldap_example` | 998 | `tcp`, port 389 or 3268 on either side (hook) | per segment, the first LDAPMessage: messageID, operation, a search's base DN, scope and RFC 4515 filter, the entry it names, the bind type and SASL mechanism, the first result code; the message count; whether the bytes are SASL-wrapped |
 | `smtp` | `smtp_example` | 994 | `tcp`, port 25, 587 or 2525 on either side (hook) | per segment, the first command (verb, argument, MAIL FROM and RCPT TO addresses) and the first reply (code, enhanced status, text, the command it answers), their counts, and in message content the MIME type and file name of the first attachment |
 | `snmp` | `snmp_example` | 996 | `udp`, port 161 or 162 on either side, an SNMP message (hook) | version, community, USM user, PDU type, request-id, error-status and -index, GetBulk's non-repeaters and max-repetitions, the variable bindings' count and the first name |
 | `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
 
+- **DCE/RPC** (C706 chapter 12, MS-RPCE, MS-SMB2). A segment with a
+  payload to or from port 445 or 135, or one that starts with a bind or
+  alter_context PDU (the endpoints the mapper hands out), claims its
+  session at weight 4, so, with the plugin loaded, mmt-dpi's `smb` no
+  longer sees a port-445 session (no batch-3 rule reads `smb.*`). On
+  445 the plugin reads SMB2 itself: CREATE names a pipe (its FileId from
+  the response, by MessageId), and PDUs ride in WRITE requests, READ
+  responses (their request's FileId) and IOCTL FSCTL_PIPE_TRANSCEIVE.
+  Each pipe, and each direct TCP connection, is a channel that records
+  which interface each presentation context was bound to and which opnum
+  each call carries, so a request reports its interface (svcctl and winreg
+  on two pipes of one SMB connection stay apart) and a response its
+  opnum. Each direction is a stream of units (SMB2 messages or PDUs), the
+  first 1024 bytes of each read. A sealed PDU (auth_level 6) still shows
+  its header; an encrypted SMB2 message (SMB 3 transform header) shows
+  only `smb2_encrypted`. Two session tests replay frames of the
+  batch-3 traces: DCShadow's DRSUAPI connection and the svcctl and winreg
+  pipes.
 - **LDAP** (RFC 4511, RFC 4515, RFC 4513). A segment with a payload to
   or from port 389 or 3268 claims its session at weight 4 (mmt-dpi 1.10.3
   does not classify LDAP on the batch-3 traces at all). The session's

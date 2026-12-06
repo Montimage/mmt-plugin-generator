@@ -1,0 +1,62 @@
+<beginning>
+<!-- Attack: the adversary hides its C2 server behind a fast-flux name: the authoritative server answers each lookup with several A records of short TTL and keeps swapping them for other compromised hosts or proxies, so blocking any one address does not cut the channel.
+     Signal: DNS over UDP, server (source port 53) to client: responses (QR=1, rcode 0, one question) carrying at least 3 A records, every A record with TTL 300 s or less; per question name, the distinct A addresses seen in such responses within 300 s reach 10. Distinctive because ordinary names keep a stable address set (one lookup returns the same few addresses for hours), while a fluxing name accumulates many addresses within a few TTLs.
+     Strength: threshold
+     Sources: https://attack.mitre.org/techniques/T1568/001/ (multiple IPs swapped with high frequency, short TTL); https://www.icann.org/en/system/files/files/sac-025-en.pdf (ICANN SSAC SAC025: fast-flux A records with TTL 180 s, rotated on expiry); detection: https://attack.mitre.org/techniques/T1568/001/ (DET0485: same domain returns multiple IPs in short succession with low TTL values)
+     References: ATT&CK T1568.001; CAPEC none found; CVE none found
+     Thresholds: at least 3 A records per answer, all TTL at most 300 s (MMT_SEC_FLUX_TTL); 10 distinct addresses per name within 300 s (MMT_SEC_FLUX_NEED); one alert per name and window. CDN and load-balancer names that hand out large rotating pools with short TTLs are the main look-alike.
+     Fields: rewritten for mmt-plugin-generator #181 on mmt-dpi's own dns, extended by the dns_answers_example plugin (it registers dns.qname, dns.a_count, dns.a_ttl_min, dns.a_ttl_max, dns.answer_ttl_min and dns.a_addresses on PROTO_DNS, ids 101-106): with mmt-dpi's dns.qr, opcode, rcode, qdcount and ancount, they replace the DNS parsing of udp.p_payload; the embedded function keeps only the per-name window of distinct addresses. dns.qname keeps 63 bytes, so two longer names that share them share a window. Needs mmtp_dns_answers_example.so in the MMT-DPI plugin directory and mmt-security's mmt_dpi.h regenerated with it (make gen_dpi, then rebuild compile_rule and mmt_sec_standalone).
+     Evidence: lab/shared/G4 dns lab, mode dns-fastflux (real BIND 9.18.39, dig); benign dns-benign (TTL 3600/86400). Same per-trace verdicts as the batch-3 rule 440 on all 57 batch-3 traces. -->
+<property value="THEN" delay_units="s" delay_min="0" delay_max="0" property_id="440" type_property="ATTACK"
+    description="DNS fast flux (T1568.001): one name answered with 10 distinct low-TTL A addresses (3+ per answer, TTL 300 s or less) within 300 s">
+    <event value="COMPUTE" event_id="1"
+        description="UDP/53 response with 3+ A records all TTL 300 or less; 10th distinct address for this name in the window"
+        boolean_expression="((udp.src_port == 53)&amp;&amp;(dns.qr == 1)&amp;&amp;(dns.opcode == 0)&amp;&amp;(dns.rcode == 0)&amp;&amp;(dns.qdcount == 1)&amp;&amp;(dns.ancount &gt;= 3)&amp;&amp;(dns.a_count &gt;= 3)&amp;&amp;(#em_fastflux( dns.qname, dns.a_ttl_max, dns.a_addresses, meta.utime ) == 1))"/>
+    <event value="COMPUTE" event_id="2"
+        description="addresses"
+        boolean_expression="(ip.src != ip.dst)"/>
+</property>
+<embedded_functions><![CDATA[
+#include <ctype.h>
+#define FF_SLOTS 2048
+#define FF_MAX 32
+#define FF_WIN 300
+struct em_ff_slot { unsigned int h; long t0; unsigned int n; unsigned int a[FF_MAX]; int fired; };
+static struct em_ff_slot em_ff_tab[FF_SLOTS];
+static unsigned int em_ff_ttl = 300, em_ff_need = 10;
+void on_load(){
+	const char *v = getenv( "MMT_SEC_FLUX_TTL" );
+	if( v != NULL && atoi( v ) > 0 ) em_ff_ttl = (unsigned int) atoi( v );
+	v = getenv( "MMT_SEC_FLUX_NEED" );
+	if( v != NULL && atoi( v ) > 1 && atoi( v ) <= FF_MAX ) em_ff_need = (unsigned int) atoi( v );
+	mmt_info( "rule 440: fast flux TTL max %u s, %u distinct addresses per name in %d s", em_ff_ttl, em_ff_need, FF_WIN );
+}
+/* the dns_answers_example extension's dns.a_addresses: an MMT_BINARY_VAR_DATA, which mmt-security passes as the whole
+   mmt_binary_var_data_t (a uint32_t length, then the bytes: 4 per A record) */
+struct em_bv { uint32_t len; unsigned char data[1024]; };
+/* one response for qname whose A records' largest TTL is ttl_max: 1 when its name reaches em_ff_need distinct addresses in FF_WIN s */
+static inline int em_fastflux( const char *qname, double ttl_max, const void *addresses, const void *tv ){
+	const struct timeval *now = (const struct timeval *) tv;
+	const struct em_bv *a = (const struct em_bv *) addresses;
+	unsigned int h = 2166136261u, i, k, na, x;
+	const char *c;
+	struct em_ff_slot *e;
+	if( qname == NULL || a == NULL || now == NULL ) return 0;
+	if( ttl_max > em_ff_ttl ) return 0;   /* every A record must be short-lived */
+	na = a->len / 4; if( na > FF_MAX ) na = FF_MAX;
+	if( na < 3 ) return 0;
+	for( c = qname; *c != '\0'; c++ ) h = ( h ^ (unsigned int) tolower( (unsigned char) *c ) ) * 16777619u;
+	e = &em_ff_tab[ h % FF_SLOTS ];
+	if( e->h != h || now->tv_sec - e->t0 >= FF_WIN ){
+		e->h = h; e->t0 = now->tv_sec; e->n = 0; e->fired = 0;
+	}
+	for( i = 0; i < na; i++ ){
+		x = ( (unsigned int) a->data[4 * i] << 24 ) | ( (unsigned int) a->data[4 * i + 1] << 16 ) | ( (unsigned int) a->data[4 * i + 2] << 8 ) | a->data[4 * i + 3];
+		for( k = 0; k < e->n; k++ ) if( e->a[k] == x ) break;
+		if( k == e->n && e->n < FF_MAX ) e->a[ e->n++ ] = x;
+	}
+	if( e->n >= em_ff_need && ! e->fired ){ e->fired = 1; return 1; }
+	return 0;
+}
+]]></embedded_functions>
+</beginning>

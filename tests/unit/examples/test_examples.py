@@ -77,7 +77,7 @@ def _example_models() -> list[str]:
 #: The ports: the example models of the corpus.
 PORTS = _example_models()
 #: The examples that are not ports (no corpus model): written with mmt-plugin init.
-NEW = ["dcerpc", "ldap", "ocpp", "smtp", "snmp", "tftp", "websocket"]
+NEW = ["dcerpc", "dns_answers", "ldap", "ocpp", "smtp", "snmp", "tftp", "websocket"]
 #: Every example.
 NAMES = sorted(PORTS + NEW)
 

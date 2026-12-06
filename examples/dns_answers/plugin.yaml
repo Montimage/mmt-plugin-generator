@@ -1,0 +1,32 @@
+# An extension of mmt-dpi's own "dns" (issue #181), written with mmt-plugin
+# init: mmt-dpi 1.10.3 parses DNS, but its answers are an MMT_DATA_POINTER
+# (dns.answers) that mmt-security rules cannot read, and it has no question
+# name and no TTL (US26 batch 3: mmt-security rule 440 parsed udp.p_payload
+# by hand). A plugin cannot claim DNS without taking it from mmt-dpi's
+# dissector, so this one adds attributes to it instead:
+# dns_answers_example_hook_register_parents registers the attributes below,
+# with the same extraction hooks, on mmt-dpi's dns as dns.qname,
+# dns.a_count, ... (ids 101-106), next to its 28 own. The plugin's own
+# protocol carries the same attributes for mmt-plugin test, which attaches
+# it under Ethernet; nothing classifies it on real traffic (no parent).
+# docs/extending-builtin-protocols.md says when this works.
+schema: 1
+protocol:
+  label: "dns_answers_example"
+  id: 999
+  encoding: network
+sdk:
+  profile: "1.10.2"
+attributes:
+  - name: qname
+    type: MMT_STRING_DATA     # the first question's name, lower-cased, dotted, without the root's dot ("www.example.com"), at most 63 bytes
+  - name: a_count
+    type: MMT_U16_DATA        # the A records (class IN) of the answer section
+  - name: a_ttl_min
+    type: MMT_U32_DATA        # their smallest TTL; absent without an A record
+  - name: a_ttl_max
+    type: MMT_U32_DATA        # their largest TTL
+  - name: answer_ttl_min
+    type: MMT_U32_DATA        # the smallest TTL of any answer record; absent without one
+  - name: a_addresses
+    type: MMT_BINARY_VAR_DATA # the A records' addresses, 4 bytes each in answer order, at most 256

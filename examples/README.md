@@ -512,10 +512,10 @@ Not covered, or open:
 
 ## US26 batch 3: plugins for mmt-security rules
 
-Written with `mmt-plugin init` for issues #178-#180: in the US26 batch 3
+Written with `mmt-plugin init` for issues #178-#181: in the US26 batch 3
 benchmark (security-rule-generator#91), mmt-dpi 1.10.3 exposed no field of
 these protocols, so the MMT rules parsed `tcp.p_payload` or
-`udp.p_payload` by hand. Each plugin claims its sessions above TCP or UDP
+`udp.p_payload` by hand. Each plugin but `dns_answers` (below) claims its sessions above TCP or UDP
 before mmt-dpi's own dissector of the protocol (a lower weight), so, with
 the plugin loaded, those sessions report the plugin's protocol and not
 mmt-dpi's (`tftp`, `snmp`, `smtp`, `ldap`, `dcerpc`): a rule on
@@ -527,12 +527,24 @@ RFC; the traces are not committed.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
+| `dns_answers` | `dns_answers_example` | 999 | none: it adds its attributes to mmt-dpi's own `dns` (hook) | on mmt-dpi's `dns`, as `dns.qname`, `dns.a_count`, ...: the first question's name, the answer section's A records (count, smallest and largest TTL, addresses) and its smallest TTL |
 | `dcerpc` | `dcerpc_example` | 997 | `tcp`: port 445 (SMB2), port 135, or a bind or alter_context on any port (hook) | per segment, the first PDU: type, flags, call_id, context, opnum (a response's from its request), the interface its context was bound to (UUID, version, name, per connection and SMB2 pipe), the verifier's auth type and level; the SMB2 pipe's name; the PDU count; whether an SMB2 message is encrypted |
 | `ldap` | `ldap_example` | 998 | `tcp`, port 389 or 3268 on either side (hook) | per segment, the first LDAPMessage: messageID, operation, a search's base DN, scope and RFC 4515 filter, the entry it names, the bind type and SASL mechanism, the first result code; the message count; whether the bytes are SASL-wrapped |
 | `smtp` | `smtp_example` | 994 | `tcp`, port 25, 587 or 2525 on either side (hook) | per segment, the first command (verb, argument, MAIL FROM and RCPT TO addresses) and the first reply (code, enhanced status, text, the command it answers), their counts, and in message content the MIME type and file name of the first attachment |
 | `snmp` | `snmp_example` | 996 | `udp`, port 161 or 162 on either side, an SNMP message (hook) | version, community, USM user, PDU type, request-id, error-status and -index, GetBulk's non-repeaters and max-repetitions, the variable bindings' count and the first name |
 | `tftp` | `tftp_example` | 995 | `udp`, a request to port 69 and the transfer it opens (hook) | opcode, file name and its extension, mode, option count, block, data length, error code and message |
 
+- **DNS answers** (RFC 1035; issue #181). Not a protocol of its own: an
+  extension of mmt-dpi's `dns`, which parses DNS but gives rules no
+  question name, no TTL and its answers only as an `MMT_DATA_POINTER`.
+  `dns_answers_example_hook_register_parents` registers the six
+  attributes, with the same extraction hooks, on mmt-dpi's `PROTO_DNS`
+  (`get_protocol_struct_by_id`, `register_attribute_with_protocol`,
+  ids 101 to 106), so rules read `dns.qname`, `dns.a_count`,
+  `dns.a_ttl_max`, ...; the plugin's own protocol, which nothing
+  classifies on real traffic, carries them for the packet tests.
+  mmt-dpi keeps classifying DNS, so its rules on `dns.*` are unchanged.
+  `docs/extending-builtin-protocols.md` says when an extension works.
 - **DCE/RPC** (C706 chapter 12, MS-RPCE, MS-SMB2). A segment with a
   payload to or from port 445 or 135, or one that starts with a bind or
   alter_context PDU (the endpoints the mapper hands out), claims its

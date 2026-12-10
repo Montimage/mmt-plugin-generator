@@ -38,7 +38,7 @@
 #include "modbus_example_mmt_plugin.h"
 
 #define MBAP_LEN 7
-#define MBAP_LEN_FIELD_MAX 253  /* the largest Modbus serial PDU, 253, less the function code */
+#define MBAP_LEN_FIELD_MAX 254  /* the unit identifier and the largest Modbus PDU, 253 bytes */
 #define MB_WRITE_VALUES_MAX 255 /* one byte count */
 
 #define MB_FC_READ_COILS 1

@@ -238,9 +238,9 @@ assets/logo/             brand assets
   JSON Schema.
 - [Migration guide](docs/migration.md): from the Java tool and PDL v1, and
   [what behaves differently](docs/behaviour-changes.md).
-- [Examples](examples/README.md): 18 complete plugin projects, the Java
-  tool's 16 examples ported, a WebSocket (RFC 6455) plugin and an OCPP
-  1.6-J plugin.
+- [Examples](examples/README.md): 19 complete plugin projects, the Java
+  tool's 16 examples ported, WebSocket (RFC 6455) and OCPP 1.6-J plugins,
+  and an S7comm extension example.
 - [Use case: WebSocket and OCPP 1.6-J](docs/use-cases/websocket-ocpp.md):
   the workflow on two real protocols, and the two plugins against tshark
   on public OCPP captures.

@@ -7,8 +7,8 @@ and three plugins written with the tool: Modbus/TCP (#183, below,
 1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
 with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
 against mmt-dpi 1.10.2 (Modbus, WebSocket and OCPP against 1.11.0: OCPP is
-WebSocket's child, #96, and Modbus is the secAnoD validation batch's
-1.11.0 target), with gcc and clang, so
+WebSocket's child, #96, and Modbus pins the 1.11.0 profile), with gcc
+and clang, so
 no example is left out. The Java tool was retired (T5.4, #31) and `plugins/` removed
 (#78): the test corpus keeps the models, and these projects replace the
 hand-written C (below, "The Java tool's C sources").

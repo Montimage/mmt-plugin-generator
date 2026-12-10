@@ -1,0 +1,45 @@
+# Modbus/TCP (MODBUS Application Protocol Specification V1.1b3, and the
+# Modbus Messaging on TCP/IP Implementation Guide V1.0b) on TCP port 502.
+# Every attribute is a hook: whether start_address, quantity and the written
+# values are present depends on the function code and on the direction of the
+# ADU (a read response does not repeat its address), which a packet offset
+# cannot express.
+schema: 1
+protocol:
+  label: "modbus_example"
+  id: 950
+  encoding: network       # big-endian integers
+sdk:
+  profile: "1.11.0"
+parents:
+  - protocol: tcp         # tcp:port=502; either port, requests and responses
+    classify:
+      port: 502
+attributes:
+  # The MBAP header (implementation guide section 3.1).
+  - name: transaction_id
+    type: MMT_U16_DATA      # copied by the server in the response
+  - name: protocol_id
+    type: MMT_U16_DATA      # 0 for Modbus
+  - name: length
+    type: MMT_U16_DATA      # the bytes that follow it, unit identifier included
+  - name: unit_id
+    type: MMT_U8_DATA
+  # The function code without the exception bit (0x80), as tshark reports it.
+  - name: function_code
+    type: MMT_U8_DATA
+  - name: exception
+    type: MMT_U8_DATA       # 1 when the function code byte has the high bit set
+  - name: exception_code
+    type: MMT_U8_DATA       # exception responses only
+  # Read and write requests; the echoes of function codes 5, 6, 15 and 16.
+  - name: start_address
+    type: MMT_U16_DATA
+  - name: quantity
+    type: MMT_U16_DATA      # coils or registers, by function code
+  # The written value of function codes 5 and 6, numeric, and the written
+  # bytes of function codes 15 and 16 (coil bits or register bytes).
+  - name: write_value
+    type: MMT_U16_DATA
+  - name: write_values
+    type: MMT_BINARY_VAR_DATA

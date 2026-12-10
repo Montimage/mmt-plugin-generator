@@ -2,11 +2,13 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and two plugins written with the tool: WebSocket (RFC 6455, #40, below,
-"WebSocket") and OCPP 1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
+and three plugins written with the tool: Modbus/TCP (#183, below,
+"Modbus/TCP"), WebSocket (RFC 6455, #40, below, "WebSocket") and OCPP
+1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
 with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
-against mmt-dpi 1.10.2 (WebSocket and OCPP against 1.11.0: OCPP is
-WebSocket's child, #96), with gcc and clang, so
+against mmt-dpi 1.10.2 (Modbus, WebSocket and OCPP against 1.11.0: OCPP is
+WebSocket's child, #96, and Modbus is the secAnoD validation batch's
+1.11.0 target), with gcc and clang, so
 no example is left out. The Java tool was retired (T5.4, #31) and `plugins/` removed
 (#78): the test corpus keeps the models, and these projects replace the
 hand-written C (below, "The Java tool's C sources").
@@ -17,7 +19,7 @@ Each directory is a project:
   (`tests/corpus/models/<name>/model.pdl`, the Java tool's
   `plugins/<name>_plugin` byte for byte); the table below lists what
   changed after that. Its first line still names `plugins/<name>_plugin`.
-  The WebSocket and OCPP examples' were written from their
+  The Modbus, WebSocket and OCPP examples' were written from their
   specifications, after `mmt-plugin init`.
 - `plugin.lock` and `generated/`: written by `mmt-plugin generate`, and
   committed, so that `generate --check` shows when they are stale.
@@ -25,7 +27,8 @@ Each directory is a project:
 - `tests/*.yaml`: the packet tests, ported from the corpus fixtures in
   `tests/corpus/models/<name>/packets/`, same bytes (the WebSocket
   example's are RFC 6455's examples, the OCPP example's OCPP-J 1.6
-  messages). Their expected values
+  messages, the Modbus example's ADUs of the cyberlab and public captures
+  named in them). Their expected values
   come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
   parent, one of them also runs through it (`through`, below). The
@@ -79,11 +82,13 @@ The three structs renamed after the SDK's: `tcpip/mmt_tcpip_attributes.h`
 defines `struct tpkthdr`, `struct cotphdr` and `struct s7commphdr`, so a
 hook file that includes `tcpip/mmt_tcpip.h` would not compile.
 
-A parent with a fixed header (Ethernet, UDP) is attached by the generated
-code (`parents[].classify`). TCP and IPv4 have a header of variable length,
-so the `tcp`, `tpkt`, `mongodb`, `websocket` and `ocpp` examples attach
-theirs in `<label>_hook_register_parents`. The UDP parents match the destination port
-only, so they classify requests, not the answers.
+A parent with a fixed header (Ethernet, UDP), or a TCP parent matched by
+port alone, is attached by the generated code (`parents[].classify`). TCP
+and IPv4 have a header of variable length, so the examples whose
+classification reads their payload (`tcp`, `tpkt`, `mongodb`, `websocket`
+and `ocpp`) attach theirs in `<label>_hook_register_parents`. The UDP
+parents match the destination port only, so they classify requests, not
+the answers.
 
 ## Hooks
 
@@ -91,6 +96,9 @@ only, so they classify requests, not the answers.
   3162) is found by its type, inside the packet's Length and the captured
   bytes.
 - `tcp`, `tpkt`, `mongodb`: the parent registration, as above.
+- `modbus`: every attribute: the function code and the direction decide
+  which PDU fields are present (below, "Modbus/TCP"). The port-only parent
+  registration is generated.
 - `websocket`: every attribute, the parent registration and the session
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
@@ -124,6 +132,7 @@ with the same values.
 | `cpm` | `header` | `udp` |
 | `dns` | `query-a` | `udp:dport=53` (a query: the parent matches the destination port) |
 | `ip` | `udp-df` | `ethernet:ethertype=0x0800` |
+| `modbus` | `read-holding-registers-request` | `tcp:port=502` |
 | `mongodb` | `op-msg-ping` | `tcp:dport=27017` |
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
@@ -149,6 +158,64 @@ a segment to `cotp_example`. The harness's run checks `tpkt`'s next
 protocol. On mmt-dpi 1.11.0, a protocol whose `plugin.yaml` sets
 `process_claimed_layer` is processed from the packet that claims it:
 `websocket_example` is, so `ocpp_example` is classified above it (below).
+
+## Modbus/TCP
+
+Not a port: the corpus has no Modbus model. `mmt-plugin init
+modbus_example --id 950 --parent tcp:port=502` made the project; then
+`plugin.yaml` got the attributes and `src/modbus_example_impl.c` their
+hooks. The packet tests are ADUs of the cyberlab traces and the public
+CC BY 4.0 captures named in them, each expected value written from the
+MODBUS Application Protocol Specification V1.1b3 or the Modbus Messaging
+on TCP/IP Implementation Guide V1.0b.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `modbus` | `modbus_example` | 950 | `tcp`, port 502 (either direction) | the MBAP header, the function code and exception bit/code, and the address, quantity and written value or values the function code and direction carry |
+
+Every attribute is a hook, without an offset: a read response does not
+repeat its start address and quantity, while the write responses of
+function codes 5, 6, 15 and 16 echo them, so whether a field is present
+depends on the function code and the direction. The id 950 is the first
+free id of the third-party range, below the ports' 976-993.
+
+- **Classification.** The generated `classify` attaches the protocol to
+  TCP port 502, source or destination, so a session is classified in both
+  directions. The implementation guide's port 502 is the only
+  classification key: the example does not try to recognize Modbus on
+  another port.
+- **Attributes.** `transaction_id`, `protocol_id`, `length` and `unit_id`
+  are the MBAP header (implementation guide section 3.1). `function_code`
+  is the function code without the 0x80 exception bit, as tshark reports
+  it; `exception` is that bit, and `exception_code` is present in an
+  exception response. `start_address` and `quantity` are present in read
+  and write-multiple requests and in the write responses that echo them;
+  `write_value` is the value of function codes 5 and 6; `write_values`
+  the written bytes of function codes 15 and 16 (the packed coil bits or
+  the register bytes), at most one byte count. A response is recognized
+  from the TCP ports; in the harness's direct packet tests, which have no
+  TCP header, from the PDU shape.
+- **One ADU at a time.** mmt-dpi has no TCP reassembly for plugins, so an
+  ADU split over segments reports nothing; a segment with several ADUs
+  reports the first one. A packet whose captured bytes do not hold the
+  whole first ADU, whose protocol identifier is not 0, or whose MBAP
+  length is impossible reports nothing. The captures this example was
+  written from put each ADU in one segment.
+- **Evaluation.** `skills/mmt-plugin-generator/scripts/pcap_eval.py`
+  passed against tshark on the cyberlab UC2/UC3 Modbus traces of #183
+  (every expected frame classified, no drift on the compared fields, no
+  classification of another protocol displaced), on a 100-frame extract
+  of ZeroSWARM Normal data v2 (function codes 2, 3, 4, 15 and 16;
+  `write_values` agreeing with `modbus.data` where tshark has it) and on
+  the PV-inverter session4 capture (exception responses agreeing with
+  `modbus.exception_code`). The run notes are in the pull request, not in
+  the repository.
+
+Its packet tests cover a Read Holding Registers request and response, a
+Write Single Register request, an exception response, and Write Multiple
+Coils and Write Multiple Registers requests and responses. They do not
+cover a segmented ADU (not reassembled, above), a segment with several
+ADUs (the first is reported) or broadcast unit identifier 0.
 
 ## WebSocket
 

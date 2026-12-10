@@ -24,7 +24,8 @@ private prefix (never ``/opt/mmt``), as for
 Without ``MMT_GOLDEN_SDK`` the tests skip, unless
 ``MMT_REQUIRE_GOLDEN_COMPILE=1`` (CI's "Generated code" job) makes them fail.
 The WebSocket and OCPP examples pin profile 1.11.0 (#96: OCPP is a child of
-WebSocket), so against an older SDK (CI's v1.10.2 legs) their tests skip.
+WebSocket), and so does the Modbus example (#183), so against an older SDK
+(CI's v1.10.2 legs) their tests skip.
 """
 
 from __future__ import annotations
@@ -102,8 +103,9 @@ def _version(text: str) -> tuple[int, ...]:
 
 def _require_profile(name: str) -> None:
     """Skip an example whose pinned profile is newer than the SDK's: the
-    WebSocket and OCPP examples need mmt-dpi 1.11.0 (#96), and CI's v1.10.2
-    legs run the other examples."""
+    WebSocket and OCPP examples need mmt-dpi 1.11.0 (#96), the Modbus
+    example pins it too (#183), and CI's v1.10.2 legs run the other
+    examples."""
     pinned = profile_of(name)
     version = read_version(str(_sdk()))
     bundled = None if version is None else find_bundled(version)
@@ -181,7 +183,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 18
+    assert len(NAMES) == 19
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS

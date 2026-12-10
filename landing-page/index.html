@@ -33,7 +33,7 @@
         </div>
       </div>
       <div class="hero-proof">
-        <p class="trust">18 example plugin projects build and pass their packet tests in CI, with gcc and clang, on amd64 and arm64.</p>
+        <p class="trust">19 example plugin projects build and pass their packet tests in CI, with gcc and clang, on amd64 and arm64.</p>
         <pre><code>mmt-plugin init quick --id 960 --parent udp:dport=4433 --sdk-profile 1.11.0
 mmt-plugin -C quick validate --no-sdk
 mmt-plugin -C quick generate</code></pre>      </div>
@@ -130,7 +130,7 @@ agent.new(spec="spec.md")</code></pre>
       <h2>Tested on real protocols</h2>
       <div class="case">
         <p>The WebSocket (RFC 6455) and OCPP 1.6-J example plugins, measured against tshark on four public OCPP captures.</p>
-        <p class="links"><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/use-cases/websocket-ocpp.md">Read the WebSocket and OCPP use case</a><a href="https://github.com/Montimage/mmt-plugin-generator/tree/HEAD/examples">Browse the 18 example projects</a></p>
+        <p class="links"><a href="https://github.com/Montimage/mmt-plugin-generator/blob/HEAD/docs/use-cases/websocket-ocpp.md">Read the WebSocket and OCPP use case</a><a href="https://github.com/Montimage/mmt-plugin-generator/tree/HEAD/examples">Browse the 19 example projects</a></p>
       </div>
     </div>
   </section>
@@ -143,7 +143,7 @@ agent.new(spec="spec.md")</code></pre>
         <div><dt>Do I need mmt-dpi installed to try it?</dt><dd>Not to start. <code>init</code>, <code>validate --no-sdk</code> and <code>generate</code> use the bundled SDK profiles for mmt-dpi 1.10.2 and 1.11.0; <code>build</code>, <code>test</code>, <code>run</code> and <code>install</code> need mmt-dpi 1.10.2 or later in a prefix.</dd></div>
         <div><dt>Is it on PyPI?</dt><dd>Not yet. Install it from a checkout with <code>uv tool install .</code>, or install the wheel attached to the GitHub release.</dd></div>
         <div><dt>Does it need root?</dt><dd>No. mmt-plugin never runs sudo; it installs plugins into a prefix you choose, <code>$XDG_DATA_HOME/mmt</code> (<code>~/.local/share/mmt</code>) by default.</dd></div>
-        <div><dt>Can a plugin change a protocol mmt-dpi already ships?</dt><dd>No. A plugin adds a new protocol with its own id and name; mmt-dpi's own dissectors stay as they are.</dd></div>
+        <div><dt>Can a plugin change a protocol mmt-dpi already ships?</dt><dd>Not from the model. <code>plugin.yaml</code> adds a new protocol with its own id and name. A hand-written hook can extend one without replacing it: the <code>mqtt_ext</code> example adds attributes to mmt-dpi's <code>mqtt</code>, while the built-in classifier stays in place.</dd></div>
         <div><dt>I have models for the old Java generator. Can I keep them?</dt><dd>Yes. <code>mmt-plugin import</code> converts a PDL v1 model to <code>plugin.yaml</code> and warns where the model relied on a Java bug.</dd></div>
         <div><dt>What does it cost?</dt><dd>Nothing. mmt-plugin is open source under the Apache License 2.0, like mmt-dpi.</dd></div>
       </dl>

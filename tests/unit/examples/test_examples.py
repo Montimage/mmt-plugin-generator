@@ -1,5 +1,5 @@
 """The examples (plan T5.1, #28; the WebSocket example, #40; the OCPP 1.6-J
-example, #41), without an SDK.
+example, #41; the MQTT extension example, #185), without an SDK.
 
 Every example model of the corpus (``kind: example`` in
 ``tests/corpus/index.yaml``: the Java tool's ``plugins/<name>_plugin``, removed
@@ -41,8 +41,9 @@ CORPUS = REPO / "tests" / "corpus" / "models"
 #: The profile every example pins, but the ones of ``PROFILES``.
 PROFILE = "1.10.2"
 #: The WebSocket example is a parent of the OCPP one (#96), which needs
-#: mmt-dpi 1.11.0's process_claimed_layer and deferred registration.
-PROFILES = {"ocpp": "1.11.0", "websocket": "1.11.0"}
+#: mmt-dpi 1.11.0's process_claimed_layer and deferred registration; the
+#: MQTT extension uses 1.11.0, the target of its mmt-dpi extension.
+PROFILES = {"mqtt_ext": "1.11.0", "ocpp": "1.11.0", "websocket": "1.11.0"}
 
 
 def profile_of(name: str) -> str:
@@ -77,7 +78,7 @@ def _example_models() -> list[str]:
 #: The ports: the example models of the corpus.
 PORTS = _example_models()
 #: The examples that are not ports (no corpus model): written with mmt-plugin init.
-NEW = ["ocpp", "websocket"]
+NEW = ["mqtt_ext", "ocpp", "websocket"]
 #: Every example.
 NAMES = sorted(PORTS + NEW)
 

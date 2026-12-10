@@ -27,7 +27,8 @@ Each directory is a project:
 - `tests/*.yaml`: the packet tests, ported from the corpus fixtures in
   `tests/corpus/models/<name>/packets/`, same bytes (the WebSocket
   example's are RFC 6455's examples, the OCPP example's OCPP-J 1.6
-  messages). Their expected values
+  messages, and the S7comm extension's lab and public capture frames).
+  Their expected values
   come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
   parent, one of them also runs through it (`through`, below). The

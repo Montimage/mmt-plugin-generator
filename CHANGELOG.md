@@ -9,6 +9,15 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- `examples/s7comm_ext` (#184): an mmt-dpi 1.11.0 extension example
+  that registers S7comm function, item and userdata fields on mmt-dpi's
+  own `s7comm` protocol (`s7comm.function_code`, `s7comm.item_count`,
+  first-item `area`, `db_number` and `address`, userdata
+  `function_group` and `subfunction`). Its hook also sets 1.11.0's
+  process-claimed-layer flag on mmt-dpi's TPKT so the built-in
+  TPKT/COTP/S7comm chain runs from the first segment; it registers no
+  classifier and changes no existing attribute.
+
 - Community and contributor docs: `CODE_OF_CONDUCT.md` (Contributor
   Covenant), `SECURITY.md` (report to developer@montimage.eu or through
   GitHub private vulnerability reporting), issue forms and a pull request

@@ -57,7 +57,7 @@ EXAMPLES = REPO / "examples"
 NAMES = sorted(p.parent.name for p in EXAMPLES.glob("*/plugin.yaml"))
 
 #: The examples that declare no parent (examples/README.md, "The ports").
-NO_PARENT = {"cotp", "ethernet", "s7com", "topo_ind_sch"}
+NO_PARENT = {"cotp", "ethernet", "s7com", "s7comm_ext", "topo_ind_sch"}
 PARENTED = sorted(set(NAMES) - NO_PARENT)
 #: The examples whose parent hook (src/<label>_impl.c) attaches the protocol,
 #: and another parent for it: the frame's never reaches the function there.
@@ -181,7 +181,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 18
+    assert len(NAMES) == 19
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS

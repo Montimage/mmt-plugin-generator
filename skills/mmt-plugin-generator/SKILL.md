@@ -1,6 +1,6 @@
 ---
 name: mmt-plugin-generator
-description: "Generate or update an mmt-dpi protocol plugin with mmt-plugin from a spec, pcap or PDL v1 model: get a capture, loop to green, evaluate on it, keep a work folder. Not for system-wide installs, mmt-dpi's built-in protocols, or editing the generator."
+description: "Generate or update an mmt-dpi protocol plugin with mmt-plugin from a spec, pcap or PDL v1 model: get a capture, loop to green, evaluate on it, keep a work folder. Not for system-wide installs, replacing mmt-dpi's built-in protocols, or editing the generator."
 dependencies:
   - github:montimage-projects/cyberlab:skills/cyberlab
 metadata:
@@ -20,12 +20,15 @@ folder that keeps everything that went into it. The work runs as a loop,
 and you decide each step from the CLI's `--json` envelope, never from its
 human output.
 
-Out of scope: changing a protocol that mmt-dpi already ships (one of
-`libmmt_tcpip.so`, such as `ip`, `udp` or `http`). A plugin adds a protocol
-of its own, with its own label and id; it cannot change a built-in one, and
-`validate` rejects a label or an id the SDK has. Say so and stop.
-Installing plugins system-wide, changing mmt-dpi itself and editing the
-generator are out of scope too.
+Out of scope: replacing a protocol that mmt-dpi already ships (one of
+`libmmt_tcpip.so`, such as `ip`, `udp` or `http`). A plugin's model adds a
+protocol of its own, with its own label and id, and `validate` rejects a
+label or an id the SDK has. A hand-written hook may extend a built-in
+protocol, as `examples/s7comm_ext` does, only by adding separate attribute
+ids or SDK-supported processing flags; it never replaces the built-in
+classifier or its existing attributes. Anything beyond that is out of scope:
+say so and stop. Installing plugins system-wide, changing mmt-dpi itself
+and editing the generator are out of scope too.
 
 The CLI contract is [`docs/design/cli.md`](../../docs/design/cli.md) in this
 repository: the envelope (section 6), the exit codes (section 5) and the I/O

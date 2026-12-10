@@ -921,7 +921,11 @@ Follow `skills/mmt-plugin-generator/SKILL.md`. In short:
   stop and report when the revised spec contradicts one); write the changed
   behaviour in new packet tests from the spec. Scaffold a new capture into
   a scratch directory (`--model <project>/plugin.yaml`), never into the
-  project. A protocol mmt-dpi already ships cannot be changed by a plugin.
+  project. A plugin never replaces a protocol mmt-dpi already ships: its
+  model keeps its own label and id, and the built-in classifier and its
+  attributes stay registered. A hand-written hook may extend one, as
+  `s7comm_ext` does, only by adding separate attribute ids or SDK-supported
+  processing flags, never by replacing the built-in registration.
 - When a command, a flag or a diagnostic code changes, update the skill:
   `tests/unit/skill/test_evals.py` fails until `contract.md` has a row for
   every code and the skill's blocks still run.

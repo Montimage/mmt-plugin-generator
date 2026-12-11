@@ -17,7 +17,8 @@
  * are outside the capture is absent. The fixed header is byte 0 (type and
  * flags) followed by the variable byte integer remaining length; its reserved
  * type/flag combinations and a CONNECT packet's protocol name are validated.
- * MQTT 5.0 properties are skipped where the packet layout puts them. SUBSCRIBE
+ * TCP port 8883 is MQTT over TLS, so no field is read there. MQTT 5.0
+ * properties are skipped where the packet layout puts them. SUBSCRIBE
  * carries no version field and this parser keeps no session state, so its
  * first topic filter is read as MQTT 3.1.1 when that layout fits, otherwise
  * as MQTT 5.0 when its properties-plus-filter layout fits.
@@ -51,6 +52,7 @@
 #define MQTT_TYPE_DISCONNECT 14
 #define MQTT_TYPE_AUTH 15
 #define MQTT_CONNECT_FLAG_USERNAME 0x80
+#define MQTT_TLS_PORT 8883
 
 struct mqtt_text {
     const uint8_t *data;
@@ -222,8 +224,29 @@ static bool mqtt_protocol_name_valid(const uint8_t *name, uint16_t len, uint8_t 
     return false;
 }
 
-/* Parses the first MQTT control packet at the layer. false means an invalid
- * fixed header, or a CONNECT protocol name that is not MQTT's. */
+/* Port 8883 is MQTT over TLS: its records are opaque to this parser. */
+static bool mqtt_over_tls_port(const ipacket_t *packet, mmt_proto_index_t proto_index)
+{
+    size_t caplen = packet->p_hdr->caplen;
+    int tcp_offset;
+    uint16_t sport, dport;
+
+    if (proto_index == 0 || packet->proto_hierarchy == NULL || packet->proto_hierarchy->len <= 0
+        || proto_index >= (unsigned)packet->proto_hierarchy->len
+        || packet->proto_hierarchy->proto_path[proto_index - 1] != PROTO_TCP) {
+        return false;
+    }
+    tcp_offset = get_packet_offset_at_index(packet, proto_index - 1);
+    if (tcp_offset < 0 || (size_t)tcp_offset > caplen || caplen - (size_t)tcp_offset < 4) {
+        return false;
+    }
+    sport = mqtt_be16(packet->data + tcp_offset);
+    dport = mqtt_be16(packet->data + tcp_offset + 2);
+    return sport == MQTT_TLS_PORT || dport == MQTT_TLS_PORT;
+}
+
+/* Parses the first MQTT control packet at the layer. false means TLS-opaque
+ * traffic, an invalid fixed header, or a CONNECT protocol name that is not MQTT's. */
 static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, struct mqtt_view *v)
 {
     size_t caplen = packet->p_hdr->caplen;
@@ -232,6 +255,9 @@ static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, s
     size_t n, len_used, vh, avail;
 
     memset(v, 0, sizeof(*v));
+    if (mqtt_over_tls_port(packet, proto_index)) {
+        return false;
+    }
     if (offset < 0 || (size_t)offset > caplen || caplen - (size_t)offset < 2) {
         return false;
     }

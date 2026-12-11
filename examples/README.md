@@ -533,10 +533,11 @@ traces `UC4-mqtt-benign`, `UC4-mqtt-clientid-clone` and
 `UC4-mqtt-wildcard-subscribe` (each trace's sha256 in `bytes_source`);
 every expected value names the MQTT 3.1.1 or MQTT 5.0 specification section
 it comes from. The hooks parse the first MQTT control packet whose fixed
-header starts at the layer mmt-dpi gives them. They do not reassemble TCP:
-when a message starts or ends in another segment, or several messages share
-one segment, only fields of that first bounded message can be reported. A
-field whose bytes are cut by the capture is absent.
+header starts at the layer mmt-dpi gives them. TCP port 8883 is MQTT over
+TLS, whose records are opaque: no field is read there. They do not
+reassemble TCP: when a message starts or ends in another segment, or several
+messages share one segment, only fields of that first bounded message can be
+reported. A field whose bytes are cut by the capture is absent.
 
 MQTT 5.0 properties are skipped where the packet layout requires it (after
 the CONNECT variable header and before a SUBSCRIBE payload). A SUBSCRIBE

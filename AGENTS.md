@@ -47,12 +47,16 @@ protocol model. A Python rewrite is planned in
   framing itself and links each answer to its CALL's action. Both inflate permessage-deflate
   messages (RFC 7692, #107) with one decoder, `src/ws_inflate.c` and
   `src/ws_inflate.h`, copied byte for byte into each project (a project
-  builds only its own `src/`). Labels are `<protocol>_example`,
-  ids 950-999 (the ports, `websocket` and `ocpp` at 976-993, `modbus` at
-  950), profile 1.10.2 pinned (1.11.0 for `modbus`, `websocket` and
-  `ocpp`). All 19 build and pass their packet tests against mmt-dpi
-  1.10.2 (those three against 1.11.0; their SDK tests skip on an older
-  SDK);
+  builds only its own `src/`). `examples/s7comm_ext/` (#184) extends
+  mmt-dpi's own `s7comm` with function, item and userdata attributes; its
+  hook registers them on `PROTO_S7COMM` and sets 1.11.0's
+  `process_claimed_layer` flag on mmt-dpi's TPKT so the built-in
+  tpkt/cotp/s7comm chain runs from the first segment. Labels are
+  `<protocol>_example`, ids 950-999 (the ports, `websocket` and `ocpp` at
+  976-993, `s7comm_ext` at 975, `modbus` at 950), profile 1.10.2 pinned
+  (1.11.0 for `modbus`, `websocket`, `ocpp` and `s7comm_ext`). All 20
+  build and pass their packet tests against mmt-dpi 1.10.2 (those four
+  against 1.11.0; their SDK tests skip on an older SDK);
   `examples/README.md` lists each one's label, id,
   parent, model fixes and hooks. After a generator change (or a version
   bump: `plugin.lock` records it), regenerate them all, as the README
@@ -166,8 +170,9 @@ protocol model. A Python rewrite is planned in
   older profile `model.sdk-feature`, exit 3) and
   `register_classification_function_with_parent_protocol_deferred` (a
   child attaches under a parent plugin that loads after it);
-  `tests/unit/test_sdk_profile.py` pins that difference. The examples and
-  `ocip-plugin/project` stay pinned to 1.10.2.
+  `tests/unit/test_sdk_profile.py` pins that difference. The example ports
+  and `ocip-plugin/project` stay pinned to 1.10.2; `modbus`, `websocket`,
+  `ocpp` and `s7comm_ext` pin 1.11.0.
   Each `data_type` constant records its `size`, what mmt-dpi's
   `get_data_size_by_data_type()` returns: an attribute registers only with a
   `data_len` up to it, or 0 for a size of 0, so `generate` rejects a type of
@@ -921,7 +926,11 @@ Follow `skills/mmt-plugin-generator/SKILL.md`. In short:
   stop and report when the revised spec contradicts one); write the changed
   behaviour in new packet tests from the spec. Scaffold a new capture into
   a scratch directory (`--model <project>/plugin.yaml`), never into the
-  project. A protocol mmt-dpi already ships cannot be changed by a plugin.
+  project. A plugin never replaces a protocol mmt-dpi already ships: its
+  model keeps its own label and id, and the built-in classifier and its
+  attributes stay registered. A hand-written hook may extend one, as
+  `s7comm_ext` does, only by adding separate attribute ids or SDK-supported
+  processing flags, never by replacing the built-in registration.
 - When a command, a flag or a diagnostic code changes, update the skill:
   `tests/unit/skill/test_evals.py` fails until `contract.md` has a row for
   every code and the skill's blocks still run.

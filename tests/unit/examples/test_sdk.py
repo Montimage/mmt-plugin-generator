@@ -23,9 +23,9 @@ private prefix (never ``/opt/mmt``), as for
 
 Without ``MMT_GOLDEN_SDK`` the tests skip, unless
 ``MMT_REQUIRE_GOLDEN_COMPILE=1`` (CI's "Generated code" job) makes them fail.
-The WebSocket and OCPP examples pin profile 1.11.0 (#96: OCPP is a child of
-WebSocket), and so does the Modbus example (#183), so against an older SDK
-(CI's v1.10.2 legs) their tests skip.
+The WebSocket, OCPP, Modbus and s7comm_ext examples pin profile 1.11.0
+(#96: OCPP is a child of WebSocket; #183 and #184), so against an older
+SDK (CI's v1.10.2 legs) their tests skip.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ EXAMPLES = REPO / "examples"
 NAMES = sorted(p.parent.name for p in EXAMPLES.glob("*/plugin.yaml"))
 
 #: The examples that declare no parent (examples/README.md, "The ports").
-NO_PARENT = {"cotp", "ethernet", "s7com", "topo_ind_sch"}
+NO_PARENT = {"cotp", "ethernet", "s7com", "s7comm_ext", "topo_ind_sch"}
 PARENTED = sorted(set(NAMES) - NO_PARENT)
 #: The examples whose parent hook (src/<label>_impl.c) attaches the protocol,
 #: and another parent for it: the frame's never reaches the function there.
@@ -103,9 +103,8 @@ def _version(text: str) -> tuple[int, ...]:
 
 def _require_profile(name: str) -> None:
     """Skip an example whose pinned profile is newer than the SDK's: the
-    WebSocket and OCPP examples need mmt-dpi 1.11.0 (#96), the Modbus
-    example pins it too (#183), and CI's v1.10.2 legs run the other
-    examples."""
+    WebSocket, OCPP, Modbus and s7comm_ext examples need mmt-dpi 1.11.0
+    (#96, #183, #184), and CI's v1.10.2 legs run the other examples."""
     pinned = profile_of(name)
     version = read_version(str(_sdk()))
     bundled = None if version is None else find_bundled(version)
@@ -183,7 +182,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 19
+    assert len(NAMES) == 20
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS

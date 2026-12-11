@@ -42,8 +42,14 @@ CORPUS = REPO / "tests" / "corpus" / "models"
 PROFILE = "1.10.2"
 #: The WebSocket example is a parent of the OCPP one (#96), which needs
 #: mmt-dpi 1.11.0's process_claimed_layer and deferred registration; the
-#: Modbus example (#183) is written against 1.11.0.
-PROFILES = {"modbus": "1.11.0", "ocpp": "1.11.0", "websocket": "1.11.0"}
+#: Modbus (#183) and S7comm extension (#184) examples are written against
+#: 1.11.0 too.
+PROFILES = {
+    "modbus": "1.11.0",
+    "ocpp": "1.11.0",
+    "s7comm_ext": "1.11.0",
+    "websocket": "1.11.0",
+}
 
 
 def profile_of(name: str) -> str:
@@ -78,7 +84,7 @@ def _example_models() -> list[str]:
 #: The ports: the example models of the corpus.
 PORTS = _example_models()
 #: The examples that are not ports (no corpus model): written with mmt-plugin init.
-NEW = ["modbus", "ocpp", "websocket"]
+NEW = ["modbus", "ocpp", "s7comm_ext", "websocket"]
 #: Every example.
 NAMES = sorted(PORTS + NEW)
 

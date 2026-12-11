@@ -2,12 +2,14 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and three plugins written with the tool: Modbus/TCP (#183, below,
-"Modbus/TCP"), WebSocket (RFC 6455, #40, below, "WebSocket") and OCPP
-1.6-J (#41, below, "OCPP 1.6-J"). Each one builds
+and four plugins written with the tool: Modbus/TCP (#183, below,
+"Modbus/TCP"), WebSocket (RFC 6455, #40, below, "WebSocket"), OCPP
+1.6-J (#41, below, "OCPP 1.6-J") and the S7comm extension (#184, below,
+"S7comm extension"). Each one builds
 with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
-against mmt-dpi 1.10.2 (Modbus, WebSocket and OCPP against 1.11.0: OCPP is
-WebSocket's child, #96, and Modbus pins the 1.11.0 profile), with gcc
+against mmt-dpi 1.10.2 (Modbus, WebSocket, OCPP and the S7comm extension
+against 1.11.0: OCPP is WebSocket's child, #96, Modbus pins the 1.11.0
+profile, and the extension needs its process-claimed-layer call), with gcc
 and clang, so
 no example is left out. The Java tool was retired (T5.4, #31) and `plugins/` removed
 (#78): the test corpus keeps the models, and these projects replace the
@@ -19,8 +21,8 @@ Each directory is a project:
   (`tests/corpus/models/<name>/model.pdl`, the Java tool's
   `plugins/<name>_plugin` byte for byte); the table below lists what
   changed after that. Its first line still names `plugins/<name>_plugin`.
-  The Modbus, WebSocket and OCPP examples' were written from their
-  specifications, after `mmt-plugin init`.
+  The Modbus, WebSocket, OCPP and S7comm extension examples were written
+  from their specifications or protocol descriptions, after `mmt-plugin init`.
 - `plugin.lock` and `generated/`: written by `mmt-plugin generate`, and
   committed, so that `generate --check` shows when they are stale.
 - `src/<label>_impl.c`: the hooks that the generated header declares.
@@ -28,7 +30,8 @@ Each directory is a project:
   `tests/corpus/models/<name>/packets/`, same bytes (the WebSocket
   example's are RFC 6455's examples, the OCPP example's OCPP-J 1.6
   messages, the Modbus example's ADUs of the cyberlab and public captures
-  named in them). Their expected values
+  named in them, and the S7comm extension's lab and public capture frames).
+  Their expected values
   come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
   parent, one of them also runs through it (`through`, below). The
@@ -103,6 +106,8 @@ the answers.
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
   for their answers (below, "OCPP 1.6-J").
+- `s7comm_ext`: every attribute, and the extension registration on mmt-dpi's
+  own `s7comm` (below, "S7comm extension").
 - `dns`, `ndn`, `ip`: the model sets `session_context`, `session` or
   `context`, so these have the session and context hooks, which keep no
   data. Write your analysis there.
@@ -571,6 +576,45 @@ Not covered, or open:
   [`docs/use-cases/websocket-ocpp.md`](../docs/use-cases/websocket-ocpp.md)
   (and its findings in #104); the mmt-security rules on these attributes
   are in that repository, not here (above; #97).
+
+## S7comm extension
+
+Not a port either, and not a protocol that claims traffic: `mmt-plugin init
+s7comm_ext_example --id 975` made the project; then `plugin.yaml` got the
+attributes and `src/s7comm_ext_example_impl.c` their hooks. It is an
+extension of mmt-dpi's own `s7comm` (#184): the hook registers
+seven attributes on mmt-dpi's protocol, where rules read them as
+`s7comm.function_code`, `s7comm.item_count`, `s7comm.area`,
+`s7comm.db_number`, `s7comm.address`, `s7comm.function_group` and
+`s7comm.subfunction` (ids 101 to 107; mmt-dpi 1.11.0's own are 1 to 6 and
+4096 and up). The plugin's own protocol carries the same attributes only so
+`mmt-plugin test` can test them; nothing classifies it on real traffic.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `s7comm_ext` | `s7comm_ext_example` | 975 | none: extends mmt-dpi's `s7comm` | the parameter function code, the item count where the function carries one, the first S7ANY item's area, DB number and 3-byte bit address, and userdata's function group and subfunction |
+
+The packet tests (`tests/*.yaml`) are frames of the secAnoD P13 lab trace
+`UC2-s7comm-write-stop` (its sha256 in each `bytes_source`) and one userdata
+packet of the public KIT S7 dataset (Zenodo 15373938, CC BY 4.0); every
+expected value names the public S7 protocol description or Wireshark's
+`packet-s7comm.c` layout it comes from. The item fields are extracted only
+from a Job Read Var or Write Var whose first item is in the S7ANY syntax
+(variable specification 0x12, length 10, syntax id 0x10); a response's data
+items are not address items. A field whose parameter is cut by the capture
+is absent.
+
+mmt-dpi 1.11.0's TPKT checker claims its layer directly instead of feeding
+TCP's detected-protocol stack, and TCP does not process such a claimed layer
+by default, so its COTP and S7comm checkers do not run on the first S7
+segments. The hook therefore calls 1.11.0's
+`mmt_protocol_set_process_claimed_layer()` on mmt-dpi's own TPKT protocol.
+That is the point of the 1.11.0 pin: the built-in `tpkt`, `cotp` and
+`s7comm` classifiers then run in their existing order. The setting is
+process-wide, so TPKT's other child protocols are tried from the first packet
+too. The plugin registers no classifier and no replacement attribute; on
+traffic mmt-dpi already classifies as S7comm, mmt-dpi's own header attributes
+are unchanged.
 
 ## What the packet tests do not cover
 

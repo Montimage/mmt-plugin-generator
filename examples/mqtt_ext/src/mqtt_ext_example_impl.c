@@ -15,11 +15,12 @@
  * do not reassemble TCP. They read the first control packet whose fixed header
  * starts at that offset and stop at the captured bytes. A field whose bytes
  * are outside the capture is absent. The fixed header is byte 0 (type and
- * flags) followed by the variable byte integer remaining length. MQTT 5.0
- * properties are skipped where the packet layout puts them. SUBSCRIBE carries
- * no version field and this parser keeps no session state, so its first topic
- * filter is read as MQTT 3.1.1 when that layout fits, otherwise as MQTT 5.0
- * when its properties-plus-filter layout fits.
+ * flags) followed by the variable byte integer remaining length; its reserved
+ * type/flag combinations and a CONNECT packet's protocol name are validated.
+ * MQTT 5.0 properties are skipped where the packet layout puts them. SUBSCRIBE
+ * carries no version field and this parser keeps no session state, so its
+ * first topic filter is read as MQTT 3.1.1 when that layout fits, otherwise
+ * as MQTT 5.0 when its properties-plus-filter layout fits.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -45,6 +46,10 @@
 #define MQTT_TYPE_SUBACK 9
 #define MQTT_TYPE_UNSUBSCRIBE 10
 #define MQTT_TYPE_UNSUBACK 11
+#define MQTT_TYPE_PINGREQ 12
+#define MQTT_TYPE_PINGRESP 13
+#define MQTT_TYPE_DISCONNECT 14
+#define MQTT_TYPE_AUTH 15
 #define MQTT_CONNECT_FLAG_USERNAME 0x80
 
 struct mqtt_text {
@@ -178,7 +183,47 @@ static bool mqtt_has_wildcard(const struct mqtt_text *filter)
     return false;
 }
 
-/* Parses the first MQTT control packet at the layer. false means no fixed header. */
+/* MQTT 3.1.1/5.0 section 2.2.2 fixes the flags of every control packet but
+ * PUBLISH, whose QoS value 3 is reserved. */
+static bool mqtt_fixed_header_valid(uint8_t packet_type, uint8_t flags)
+{
+    switch (packet_type) {
+    case MQTT_TYPE_CONNECT:
+    case MQTT_TYPE_CONNACK:
+    case MQTT_TYPE_PUBACK:
+    case MQTT_TYPE_PUBREC:
+    case MQTT_TYPE_PUBCOMP:
+    case MQTT_TYPE_SUBACK:
+    case MQTT_TYPE_UNSUBACK:
+    case MQTT_TYPE_PINGREQ:
+    case MQTT_TYPE_PINGRESP:
+    case MQTT_TYPE_DISCONNECT:
+    case MQTT_TYPE_AUTH:
+        return flags == 0;
+    case MQTT_TYPE_PUBREL:
+    case MQTT_TYPE_SUBSCRIBE:
+    case MQTT_TYPE_UNSUBSCRIBE:
+        return flags == 2;
+    case MQTT_TYPE_PUBLISH:
+        return ((flags >> 1) & 0x03) != 3;
+    default:
+        return false;
+    }
+}
+
+static bool mqtt_protocol_name_valid(const uint8_t *name, uint16_t len, uint8_t level)
+{
+    if (level == 3) {
+        return len == 6 && memcmp(name, "MQIsdp", 6) == 0;
+    }
+    if (level == 4 || level == 5) {
+        return len == 4 && memcmp(name, "MQTT", 4) == 0;
+    }
+    return false;
+}
+
+/* Parses the first MQTT control packet at the layer. false means an invalid
+ * fixed header, or a CONNECT protocol name that is not MQTT's. */
 static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, struct mqtt_view *v)
 {
     size_t caplen = packet->p_hdr->caplen;
@@ -194,7 +239,7 @@ static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, s
     n = caplen - (size_t)offset;
     v->packet_type = (uint8_t)(p[0] >> 4);
     v->flags = (uint8_t)(p[0] & 0x0f);
-    if (v->packet_type < MQTT_TYPE_CONNECT) {
+    if (!mqtt_fixed_header_valid(v->packet_type, v->flags)) {
         return false;
     }
     if (!mqtt_varint(p + 1, n - 1, &len_used, &v->remaining_length)) {
@@ -219,6 +264,9 @@ static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, s
             return true;
         }
         pos = 2 + proto_len;
+        if (!mqtt_protocol_name_valid(q + 2, proto_len, q[pos])) {
+            return false;
+        }
         v->protocol_level = q[pos];
         v->has_protocol_level = true;
         v->connect_flags = q[pos + 1];

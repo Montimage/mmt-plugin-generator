@@ -1,0 +1,91 @@
+# Packet test of examples/mqtt_ext, issue #185.
+# Values from the MQTT 3.1.1 and MQTT 5.0 specifications, never from the plugin's output.
+schema: 1
+id: "mqtt_ext/publish-qos1"
+model: "mqtt_ext"
+summary: "A QoS 1 PUBLISH to sites/0/temp with packet identifier 1"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP port 1883"
+  source: "IANA service name mqtt: MQTT runs over TCP port 1883; MQTT 3.1.1 section 1.4 positions MQTT over TCP/IP"
+bytes:
+  - "32 11 00 0c 73 69 74 65 73 2f 30 2f 74 65 6d 70 00 01 78"
+bytes_source: "secAnoD P13 synthetic lab trace UC4-mqtt-benign benign.pcap (sha256 04050ff750aadd49f81dd6322b2b8680af83cf36c53af286667b5db01c1a2165), frame 8: the MQTT payload of the TCP segment"
+expect:
+  protocol: "MQTT_EXT_EXAMPLE"
+  proto_id: 974
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "packet_type"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 3
+      source: "MQTT 3.1.1 section 2.2.1 table 2.1 and MQTT 5.0 section 2.2.1: the control packet type is the high four bits of fixed-header byte 1"
+    - name: "flags"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 2
+      source: "MQTT 3.1.1 section 2.2.1 table 2.1 and MQTT 5.0 section 2.2.1: flags are the low four bits of fixed-header byte 1"
+    - name: "remaining_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 1
+      value: 17
+      source: "MQTT 3.1.1 section 2.2.3 and MQTT 5.0 section 2.2.3: Remaining Length is a variable byte integer"
+    - name: "protocol_level"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "connect_flags"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "keep_alive"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "username_present"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "return_code"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.2 and MQTT 5.0 section 3.2: only a CONNACK packet carries the connect return/reason code"
+    - name: "packet_id"
+      type: "MMT_U16_DATA"
+      offset: 16
+      length: 2
+      value: 1
+      source: "MQTT 3.1.1 section 3.3.2.2 and MQTT 5.0 section 3.3.2.2: a PUBLISH with QoS 1 or 2 carries a two-byte packet identifier after the topic name"
+    - name: "topic_filter"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.8 and MQTT 5.0 section 3.8: only a SUBSCRIBE packet carries topic filters and their requested QoS"
+    - name: "qos"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.8 and MQTT 5.0 section 3.8: only a SUBSCRIBE packet carries topic filters and their requested QoS"
+    - name: "wildcard"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.8 and MQTT 5.0 section 3.8: only a SUBSCRIBE packet carries topic filters and their requested QoS"
+    - name: "topic"
+      type: "MMT_STRING_DATA"
+      offset: 4
+      length: 12
+      value: "73 69 74 65 73 2f 30 2f 74 65 6d 70"
+      text: "sites/0/temp"
+      source: "MQTT 3.1.1 section 3.3.2.1 and MQTT 5.0 section 3.3.2.1: the variable header starts with the UTF-8 encoded topic name"

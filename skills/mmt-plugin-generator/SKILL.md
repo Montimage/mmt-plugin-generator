@@ -24,9 +24,10 @@ Out of scope: replacing a protocol that mmt-dpi already ships (one of
 `libmmt_tcpip.so`, such as `ip`, `udp` or `http`). A plugin's model adds a
 protocol of its own, with its own label and id, and `validate` rejects a
 label or an id the SDK has. A hand-written hook may extend a built-in
-protocol, as `examples/s7comm_ext` does, only by adding separate attribute
-ids or SDK-supported processing flags; it never replaces the built-in
-classifier or its existing attributes. Anything beyond that is out of scope:
+protocol, as `examples/mqtt_ext` and `examples/s7comm_ext` do, only by
+adding separate attribute ids or SDK-supported processing flags; it never
+replaces the built-in classifier or its existing attributes. Anything
+beyond that is out of scope:
 say so and stop. Installing plugins system-wide, changing mmt-dpi itself
 and editing the generator are out of scope too.
 

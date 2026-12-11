@@ -24,6 +24,15 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   process-claimed-layer flag on mmt-dpi's TPKT so the built-in
   TPKT/COTP/S7comm chain runs from the first segment; it registers no
   classifier and changes no existing attribute.
+- `examples/mqtt_ext` (#185): an mmt-dpi 1.11.0 extension example that
+  registers fourteen MQTT fields on mmt-dpi's own `mqtt` protocol
+  (`mqtt.packet_type`, `flags`, `remaining_length`, CONNECT's
+  `protocol_level`, `connect_flags`, `keep_alive`, `client_id` and
+  `username_present`, CONNACK's `return_code`, the packet identifier,
+  SUBSCRIBE's first `topic_filter`, `qos` and `wildcard`, and PUBLISH's
+  `topic`). It registers no classifier and changes no existing attribute;
+  the hooks parse the first control packet at the MQTT layer and do not
+  reassemble TCP.
 - Community and contributor docs: `CODE_OF_CONDUCT.md` (Contributor
   Covenant), `SECURITY.md` (report to developer@montimage.eu or through
   GitHub private vulnerability reporting), issue forms and a pull request

@@ -1,0 +1,67 @@
+# An extension of mmt-dpi's own "mqtt" (issue #185). mmt-dpi 1.11.0
+# classifies MQTT but exposes none of its fields, so a security rule cannot
+# match a packet type, a client identifier or a topic without parsing TCP
+# payload itself. This plugin keeps mmt-dpi's dissector in charge and
+# registers the attributes below on its PROTO_MQTT as mqtt.packet_type,
+# mqtt.flags, mqtt.remaining_length, mqtt.protocol_level, mqtt.connect_flags,
+# mqtt.keep_alive, mqtt.client_id, mqtt.username_present, mqtt.return_code,
+# mqtt.packet_id, mqtt.topic_filter, mqtt.qos, mqtt.wildcard and mqtt.topic
+# (attribute ids 101 to 114 there). Its own protocol carries the same fields
+# so mmt-plugin test can test their extraction; nothing classifies that
+# protocol on real traffic.
+#
+# MQTT runs over TCP, whose segmentation is not a message boundary. The hooks
+# parse only the first MQTT control packet whose fixed header starts at the
+# layer mmt-dpi gives them, bounded by the captured bytes; they do not
+# reassemble TCP. MQTT 5.0 properties are skipped where the packet layout
+# requires it. A SUBSCRIBE packet carries no protocol version: with no session
+# state, its first filter is read as MQTT 3.1.1 unless that layout cannot fit
+# and the MQTT 5.0 properties-plus-filter layout can.
+schema: 1
+protocol:
+  label: "mqtt_ext_example"
+  id: 974
+  encoding: network
+sdk:
+  profile: "1.11.0"
+# No parent: nothing classifies the plugin's own protocol on real traffic.
+# mqtt_ext_example_hook_register_parents registers the hooks on mmt-dpi's
+# PROTO_MQTT instead; it registers no classifier and changes no existing
+# attribute.
+attributes:
+  # The fixed header (MQTT 3.1.1 section 2.2; MQTT 5.0 section 2.2).
+  - name: packet_type
+    type: MMT_U8_DATA       # control packet type, the high four bits of byte 0
+  - name: flags
+    type: MMT_U8_DATA       # the low four bits of byte 0, not the whole byte
+  - name: remaining_length
+    type: MMT_U32_DATA      # the variable byte integer of the fixed header
+  # CONNECT (MQTT 3.1.1 section 3.1; MQTT 5.0 section 3.1).
+  - name: protocol_level
+    type: MMT_U8_DATA       # 3 for MQTT 3.1, 4 for 3.1.1, 5 for 5.0
+  - name: connect_flags
+    type: MMT_U8_DATA       # the connect flags byte, as sent
+  - name: keep_alive
+    type: MMT_U16_DATA      # seconds
+  - name: client_id
+    type: MMT_STRING_DATA   # the client identifier, at most the first 63 bytes
+  - name: username_present
+    type: MMT_U8_DATA       # the user-name flag of connect_flags: 1 or 0
+  # CONNACK (MQTT 3.1.1 section 3.2; MQTT 5.0 section 3.2).
+  - name: return_code
+    type: MMT_U8_DATA       # connect return code in 3.1.1, reason code in 5.0
+  # Packet identifier (the sections of each control packet that carries one:
+  # PUBLISH at QoS 1 or 2, PUBACK/PUBREC/PUBREL/PUBCOMP, SUBSCRIBE/SUBACK and
+  # UNSUBSCRIBE/UNSUBACK).
+  - name: packet_id
+    type: MMT_U16_DATA
+  # SUBSCRIBE (MQTT 3.1.1 section 3.8; MQTT 5.0 section 3.8).
+  - name: topic_filter
+    type: MMT_STRING_DATA   # its first topic filter, at most the first 63 bytes
+  - name: qos
+    type: MMT_U8_DATA       # the requested QoS of its first topic filter
+  - name: wildcard
+    type: MMT_U8_DATA       # 1 when the first topic filter contains '#' or '+'
+  # PUBLISH (MQTT 3.1.1 section 3.3; MQTT 5.0 section 3.3).
+  - name: topic
+    type: MMT_STRING_DATA   # the topic name, at most the first 63 bytes

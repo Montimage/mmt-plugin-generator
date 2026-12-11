@@ -1,0 +1,95 @@
+# Packet test of examples/mqtt_ext, issue #185.
+# Values from the MQTT 3.1.1 and MQTT 5.0 specifications, never from the plugin's output.
+schema: 1
+id: "mqtt_ext/subscribe-wildcard"
+model: "mqtt_ext"
+summary: "A SUBSCRIBE whose first topic filter is the multi-level wildcard # at QoS 0"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP port 1883"
+  source: "IANA service name mqtt: MQTT runs over TCP port 1883; MQTT 3.1.1 section 1.4 positions MQTT over TCP/IP"
+bytes:
+  - "82 06 00 01 00 01 23 00"
+bytes_source: "secAnoD P13 synthetic lab trace UC4-mqtt-wildcard-subscribe attack.pcap (sha256 0636307e02116a55b1754bac425f34d6e71bad870459a17070172437a20f37e4), frame 44: the MQTT payload of the TCP segment"
+expect:
+  protocol: "MQTT_EXT_EXAMPLE"
+  proto_id: 974
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "packet_type"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 8
+      source: "MQTT 3.1.1 section 2.2.1 table 2.1 and MQTT 5.0 section 2.2.1: the control packet type is the high four bits of fixed-header byte 1"
+    - name: "flags"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 2
+      source: "MQTT 3.1.1 section 2.2.1 table 2.1 and MQTT 5.0 section 2.2.1: flags are the low four bits of fixed-header byte 1"
+    - name: "remaining_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 1
+      value: 6
+      source: "MQTT 3.1.1 section 2.2.3 and MQTT 5.0 section 2.2.3: Remaining Length is a variable byte integer"
+    - name: "protocol_level"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "connect_flags"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "keep_alive"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "username_present"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.1 and MQTT 5.0 section 3.1: only a CONNECT packet carries this field"
+    - name: "return_code"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.2 and MQTT 5.0 section 3.2: only a CONNACK packet carries the connect return/reason code"
+    - name: "packet_id"
+      type: "MMT_U16_DATA"
+      offset: 2
+      length: 2
+      value: 1
+      source: "MQTT 3.1.1 section 3.8.2 and MQTT 5.0 section 3.8.2: the SUBSCRIBE variable header starts with the packet identifier"
+    - name: "topic_filter"
+      type: "MMT_STRING_DATA"
+      offset: 6
+      length: 1
+      value: "23"
+      text: "#"
+      source: "MQTT 3.1.1 section 3.8.3 and MQTT 5.0 section 3.8.3: each payload entry is a UTF-8 encoded topic filter followed by its options byte"
+    - name: "qos"
+      type: "MMT_U8_DATA"
+      offset: 7
+      length: 1
+      value: 0
+      source: "MQTT 3.1.1 section 3.8.3 table 3.4 and MQTT 5.0 section 3.8.3: bits 0 and 1 of the subscription options are the maximum requested QoS"
+    - name: "wildcard"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 1
+      source: "MQTT 3.1.1 section 4.7.1 and MQTT 5.0 section 4.7.1: # is the multi-level wildcard character"
+    - name: "topic"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.3 and MQTT 5.0 section 3.3: only a PUBLISH packet carries a topic name"

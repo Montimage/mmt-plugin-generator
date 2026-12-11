@@ -2,16 +2,17 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and four plugins written with the tool: Modbus/TCP (#183, below,
+and five plugins written with the tool: Modbus/TCP (#183, below,
 "Modbus/TCP"), WebSocket (RFC 6455, #40, below, "WebSocket"), OCPP
-1.6-J (#41, below, "OCPP 1.6-J") and the S7comm extension (#184, below,
-"S7comm extension"). Each one builds
-with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
-against mmt-dpi 1.10.2 (Modbus, WebSocket, OCPP and the S7comm extension
-against 1.11.0: OCPP is WebSocket's child, #96, Modbus pins the 1.11.0
-profile, and the extension needs its process-claimed-layer call), with gcc
-and clang, so
-no example is left out. The Java tool was retired (T5.4, #31) and `plugins/` removed
+1.6-J (#41, below, "OCPP 1.6-J"), the MQTT extension (#185, below,
+"MQTT extension") and the S7comm extension (#184, below, "S7comm
+extension"). Each one builds with `mmt-plugin build` and passes its packet
+tests with `mmt-plugin test` against mmt-dpi 1.10.2 (Modbus, WebSocket,
+OCPP and the MQTT and S7comm extensions against 1.11.0: OCPP is WebSocket's
+child, #96, Modbus pins the 1.11.0 profile, the MQTT extension targets
+mmt-dpi 1.11.0, and the S7comm extension needs its process-claimed-layer
+call), with gcc and clang, so no example is left out. The Java tool was
+retired (T5.4, #31) and `plugins/` removed
 (#78): the test corpus keeps the models, and these projects replace the
 hand-written C (below, "The Java tool's C sources").
 
@@ -21,8 +22,9 @@ Each directory is a project:
   (`tests/corpus/models/<name>/model.pdl`, the Java tool's
   `plugins/<name>_plugin` byte for byte); the table below lists what
   changed after that. Its first line still names `plugins/<name>_plugin`.
-  The Modbus, WebSocket, OCPP and S7comm extension examples were written
-  from their specifications or protocol descriptions, after `mmt-plugin init`.
+  The Modbus, WebSocket, OCPP, MQTT extension and S7comm extension examples
+  were written from their specifications or protocol descriptions, after
+  `mmt-plugin init`.
 - `plugin.lock` and `generated/`: written by `mmt-plugin generate`, and
   committed, so that `generate --check` shows when they are stale.
 - `src/<label>_impl.c`: the hooks that the generated header declares.
@@ -30,8 +32,8 @@ Each directory is a project:
   `tests/corpus/models/<name>/packets/`, same bytes (the WebSocket
   example's are RFC 6455's examples, the OCPP example's OCPP-J 1.6
   messages, the Modbus example's ADUs of the cyberlab and public captures
-  named in them, and the S7comm extension's lab and public capture frames).
-  Their expected values
+  named in them, the MQTT extension's lab capture frames, and the S7comm
+  extension's lab and public capture frames). Their expected values
   come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
   parent, one of them also runs through it (`through`, below). The
@@ -106,6 +108,8 @@ the answers.
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
   for their answers (below, "OCPP 1.6-J").
+- `mqtt_ext`: every attribute, and the extension registration on mmt-dpi's
+  own `mqtt` (below, "MQTT extension").
 - `s7comm_ext`: every attribute, and the extension registration on mmt-dpi's
   own `s7comm` (below, "S7comm extension").
 - `dns`, `ndn`, `ip`: the model sets `session_context`, `session` or
@@ -576,6 +580,44 @@ Not covered, or open:
   [`docs/use-cases/websocket-ocpp.md`](../docs/use-cases/websocket-ocpp.md)
   (and its findings in #104); the mmt-security rules on these attributes
   are in that repository, not here (above; #97).
+
+## MQTT extension
+
+Not a port either, and not a protocol that claims traffic: `mmt-plugin init
+mqtt_ext_example --id 974` made the project; then `plugin.yaml` got the
+attributes and `src/mqtt_ext_example_impl.c` their hooks. It is an
+extension of mmt-dpi's own `mqtt` (#185): the hook registers fourteen
+attributes on mmt-dpi's protocol, where rules read them as
+`mqtt.packet_type`, `mqtt.flags`, `mqtt.remaining_length`,
+`mqtt.protocol_level`, `mqtt.connect_flags`, `mqtt.keep_alive`,
+`mqtt.client_id`, `mqtt.username_present`, `mqtt.return_code`,
+`mqtt.packet_id`, `mqtt.topic_filter`, `mqtt.qos`, `mqtt.wildcard` and
+`mqtt.topic` (ids 101 to 114; mmt-dpi 1.11.0's `mqtt` defines no
+attributes). The plugin's own protocol carries the same attributes only so
+`mmt-plugin test` can test them; nothing classifies it on real traffic.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `mqtt_ext` | `mqtt_ext_example` | 974 | none: extends mmt-dpi's `mqtt` | the fixed-header type, flags and remaining length; CONNECT's protocol level, connect flags, keep-alive, client identifier and user-name flag; CONNACK's return/reason code; the packet identifier where a control packet carries one; SUBSCRIBE's first topic filter, requested QoS and wildcard presence; PUBLISH's topic name |
+
+The packet tests (`tests/*.yaml`) are frames of the secAnoD P13 MQTT lab
+traces `UC4-mqtt-benign`, `UC4-mqtt-clientid-clone` and
+`UC4-mqtt-wildcard-subscribe` (each trace's sha256 in `bytes_source`);
+every expected value names the MQTT 3.1.1 or MQTT 5.0 specification section
+it comes from. The hooks parse the first MQTT control packet whose fixed
+header starts at the layer mmt-dpi gives them. TCP port 8883 is MQTT over
+TLS, whose records are opaque: no field is read there. They do not
+reassemble TCP: when a message starts or ends in another segment, or several
+messages share one segment, only fields of that first bounded message can be
+reported. A field whose bytes are cut by the capture is absent.
+
+MQTT 5.0 properties are skipped where the packet layout requires it (after
+the CONNECT variable header and before a SUBSCRIBE payload). A SUBSCRIBE
+packet itself carries no protocol version and the hooks keep no session
+state, so its first topic filter is read as MQTT 3.1.1 when that layout
+fits, otherwise as MQTT 5.0 when the properties-plus-filter layout fits.
+The plugin registers no classifier, sets no processing flag and changes no
+existing attribute; mmt-dpi's own MQTT classification is unchanged.
 
 ## S7comm extension
 

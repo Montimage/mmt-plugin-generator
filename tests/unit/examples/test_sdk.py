@@ -1,6 +1,7 @@
 """The examples (plan T5.1, #28: "CI builds and tests every ported
-example"; the WebSocket example, #40; the OCPP 1.6-J example, #41) against
-a real mmt-dpi SDK.
+example"; the WebSocket example, #40; the OCPP 1.6-J example, #41; the
+Modbus/TCP example, #183; the S7comm extension example, #184; the MQTT
+extension example, #185) against a real mmt-dpi SDK.
 
 Each ``examples/<name>/`` project is copied, without its ``build/``, to a
 temporary directory, then: ``validate --sdk`` passes, with its parents
@@ -23,9 +24,9 @@ private prefix (never ``/opt/mmt``), as for
 
 Without ``MMT_GOLDEN_SDK`` the tests skip, unless
 ``MMT_REQUIRE_GOLDEN_COMPILE=1`` (CI's "Generated code" job) makes them fail.
-The WebSocket, OCPP, Modbus and s7comm_ext examples pin profile 1.11.0
-(#96: OCPP is a child of WebSocket; #183 and #184), so against an older
-SDK (CI's v1.10.2 legs) their tests skip.
+The WebSocket, OCPP, Modbus, MQTT extension and s7comm_ext examples pin
+profile 1.11.0 (#96: OCPP is a child of WebSocket; #183, #184 and #185),
+so against an older SDK (CI's v1.10.2 legs) their tests skip.
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ import math
 import os
 import re
 import shutil
+import struct
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +62,7 @@ EXAMPLES = REPO / "examples"
 NAMES = sorted(p.parent.name for p in EXAMPLES.glob("*/plugin.yaml"))
 
 #: The examples that declare no parent (examples/README.md, "The ports").
-NO_PARENT = {"cotp", "ethernet", "s7com", "s7comm_ext", "topo_ind_sch"}
+NO_PARENT = {"cotp", "ethernet", "mqtt_ext", "s7com", "s7comm_ext", "topo_ind_sch"}
 PARENTED = sorted(set(NAMES) - NO_PARENT)
 #: The examples whose parent hook (src/<label>_impl.c) attaches the protocol,
 #: and another parent for it: the frame's never reaches the function there.
@@ -103,8 +107,9 @@ def _version(text: str) -> tuple[int, ...]:
 
 def _require_profile(name: str) -> None:
     """Skip an example whose pinned profile is newer than the SDK's: the
-    WebSocket, OCPP, Modbus and s7comm_ext examples need mmt-dpi 1.11.0
-    (#96, #183, #184), and CI's v1.10.2 legs run the other examples."""
+    WebSocket, OCPP, Modbus, MQTT extension and s7comm_ext examples need
+    mmt-dpi 1.11.0 (#96, #183, #184 and #185), and CI's v1.10.2 legs run
+    the other examples."""
     pinned = profile_of(name)
     version = read_version(str(_sdk()))
     bundled = None if version is None else find_bundled(version)
@@ -182,7 +187,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 20
+    assert len(NAMES) == 21
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS
@@ -236,6 +241,72 @@ def test_the_example_validates_builds_and_passes_its_packet_tests(
         "sanitize": "ran",
         "bench": "skipped",
     }
+
+
+def _write_pcap(path: Path, frames: list[bytes]) -> None:
+    """A classic Ethernet pcap of ``frames``, one millisecond apart."""
+    with path.open("wb") as f:
+        f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        for i, frame in enumerate(frames):
+            sec = 1_700_000_000 + i // 1000
+            usec = (i % 1000) * 1000
+            f.write(struct.pack("<IIII", sec, usec, len(frame), len(frame)))
+            f.write(frame)
+
+
+@pytest.mark.parametrize("project", ["mqtt_ext"], indirect=True)
+def test_mqtt_ext_parsing_stops_before_ethernet_padding(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A short TCP segment's Ethernet padding is not MQTT payload (#185)."""
+    sdk, cc = str(_sdk()), _cc()
+    code, doc = _json(capsys, "build", "--sdk", sdk, "--cc", cc)
+    assert code == 0, (doc["error"], doc["diagnostics"])
+
+    frames: list[bytes] = []
+    connection = Connection(frames, bytes([198, 18, 0, 33]), 49302, 1883)
+    connection.open()
+    segment = connection.client(bytes.fromhex("30 03 00 01"))
+    assert len(frames[segment]) == 60  # four payload bytes, then zero padding
+
+    capture = tmp_path / "mqtt-padding.pcap"
+    out = tmp_path / "padding-eval"
+    _write_pcap(capture, frames)
+    script = REPO / "skills" / "mmt-plugin-generator" / "scripts" / "pcap_eval.py"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--sdk",
+            sdk,
+            "--plugin",
+            str(project / "build" / "mmtp_mqtt_ext_example.so"),
+            "--label",
+            "mqtt",
+            "--parent",
+            "tcp:dport=1883",
+            "--capture",
+            str(capture),
+            "--out",
+            str(out),
+            "--cc",
+            cc,
+            "--synthetic",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    report = json.loads((out / "report.json").read_text())
+    assert report["verdict"] == "PASS", report
+
+    plugin = json.loads((out / "plugin.json").read_text())
+    assert plugin["paths"]["meta.ethernet.ip.tcp.mqtt"] > 0
+    attributes = plugin["attributes"]
+    assert attributes["topic"]["present"] == 0
+    assert attributes["packet_type"]["values"] == {"3": 1}
+    assert attributes["remaining_length"]["values"] == {"3": 1}
 
 
 def _break_parent(project: Path, how: str) -> None:

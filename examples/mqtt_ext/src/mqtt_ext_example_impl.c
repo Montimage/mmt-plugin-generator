@@ -245,11 +245,42 @@ static bool mqtt_over_tls_port(const ipacket_t *packet, mmt_proto_index_t proto_
     return sport == MQTT_TLS_PORT || dport == MQTT_TLS_PORT;
 }
 
+/* The end of the packet's IP payload: Ethernet padding is not MQTT data. */
+static size_t mqtt_capture_end(const ipacket_t *packet, mmt_proto_index_t proto_index)
+{
+    size_t caplen = packet->p_hdr->caplen, end = caplen;
+    int ip_offset;
+    uint32_t ip_proto;
+    size_t ip;
+
+    if (packet->proto_hierarchy == NULL || packet->proto_hierarchy->len <= 0
+        || proto_index < 2 || proto_index >= (unsigned)packet->proto_hierarchy->len
+        || packet->proto_hierarchy->proto_path[proto_index - 1] != PROTO_TCP) {
+        return caplen;
+    }
+    ip_offset = get_packet_offset_at_index(packet, proto_index - 2);
+    if (ip_offset < 0 || (size_t)ip_offset > caplen) {
+        return caplen;
+    }
+    ip = (size_t)ip_offset;
+    ip_proto = packet->proto_hierarchy->proto_path[proto_index - 2];
+    if (ip_proto == PROTO_IP && caplen - ip >= 4) {
+        unsigned length = mqtt_be16(packet->data + ip + 2);
+
+        if (length > 0) { /* 0: a capture of a segmentation offload */
+            end = ip + length;
+        }
+    } else if (ip_proto == PROTO_IPV6 && caplen - ip >= 6) {
+        end = ip + 40 + mqtt_be16(packet->data + ip + 4);
+    }
+    return end < caplen ? end : caplen;
+}
+
 /* Parses the first MQTT control packet at the layer. false means TLS-opaque
  * traffic, an invalid fixed header, or a CONNECT protocol name that is not MQTT's. */
 static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, struct mqtt_view *v)
 {
-    size_t caplen = packet->p_hdr->caplen;
+    size_t end = mqtt_capture_end(packet, proto_index);
     int offset = get_packet_offset_at_index(packet, proto_index);
     const uint8_t *p, *q;
     size_t n, len_used, vh, avail;
@@ -258,11 +289,11 @@ static bool mqtt_parse(const ipacket_t *packet, mmt_proto_index_t proto_index, s
     if (mqtt_over_tls_port(packet, proto_index)) {
         return false;
     }
-    if (offset < 0 || (size_t)offset > caplen || caplen - (size_t)offset < 2) {
+    if (offset < 0 || (size_t)offset >= end || end - (size_t)offset < 2) {
         return false;
     }
     p = packet->data + offset;
-    n = caplen - (size_t)offset;
+    n = end - (size_t)offset;
     v->packet_type = (uint8_t)(p[0] >> 4);
     v->flags = (uint8_t)(p[0] & 0x0f);
     if (!mqtt_fixed_header_valid(v->packet_type, v->flags)) {

@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.11.0",
+  "model": {
+    "format": "yaml",
+    "sha256": "b424f7f6ad0e003b2bcfbe7b511d7367682c10c001ade3521fc2bed2ba84ec54"
+  },
+  "files": [
+    {
+      "path": "generated/s7comm_ext_example_mmt_plugin.c",
+      "sha256": "4b7a66562ab5d4256e6c786774e7913a45294dc5a4c8fec317180a693a9de0c5"
+    },
+    {
+      "path": "generated/s7comm_ext_example_mmt_plugin.h",
+      "sha256": "27f7ce5762d26ce5d0ecd0a2c89fa6918cbb9ac0def719c681a38f44262d18fd"
+    }
+  ]
+}

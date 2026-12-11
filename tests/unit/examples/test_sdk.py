@@ -35,6 +35,9 @@ import math
 import os
 import re
 import shutil
+import struct
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -236,6 +239,72 @@ def test_the_example_validates_builds_and_passes_its_packet_tests(
         "sanitize": "ran",
         "bench": "skipped",
     }
+
+
+def _write_pcap(path: Path, frames: list[bytes]) -> None:
+    """A classic Ethernet pcap of ``frames``, one millisecond apart."""
+    with path.open("wb") as f:
+        f.write(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        for i, frame in enumerate(frames):
+            sec = 1_700_000_000 + i // 1000
+            usec = (i % 1000) * 1000
+            f.write(struct.pack("<IIII", sec, usec, len(frame), len(frame)))
+            f.write(frame)
+
+
+@pytest.mark.parametrize("project", ["mqtt_ext"], indirect=True)
+def test_mqtt_ext_parsing_stops_before_ethernet_padding(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A short TCP segment's Ethernet padding is not MQTT payload (#185)."""
+    sdk, cc = str(_sdk()), _cc()
+    code, doc = _json(capsys, "build", "--sdk", sdk, "--cc", cc)
+    assert code == 0, (doc["error"], doc["diagnostics"])
+
+    frames: list[bytes] = []
+    connection = Connection(frames, bytes([198, 18, 0, 33]), 49302, 1883)
+    connection.open()
+    segment = connection.client(bytes.fromhex("30 03 00 01"))
+    assert len(frames[segment]) == 60  # four payload bytes, then zero padding
+
+    capture = tmp_path / "mqtt-padding.pcap"
+    out = tmp_path / "padding-eval"
+    _write_pcap(capture, frames)
+    script = REPO / "skills" / "mmt-plugin-generator" / "scripts" / "pcap_eval.py"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--sdk",
+            sdk,
+            "--plugin",
+            str(project / "build" / "mmtp_mqtt_ext_example.so"),
+            "--label",
+            "mqtt",
+            "--parent",
+            "tcp:dport=1883",
+            "--capture",
+            str(capture),
+            "--out",
+            str(out),
+            "--cc",
+            cc,
+            "--synthetic",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    report = json.loads((out / "report.json").read_text())
+    assert report["verdict"] == "PASS", report
+
+    plugin = json.loads((out / "plugin.json").read_text())
+    assert plugin["paths"]["meta.ethernet.ip.tcp.mqtt"] > 0
+    attributes = plugin["attributes"]
+    assert attributes["topic"]["present"] == 0
+    assert attributes["packet_type"]["values"] == {"3": 1}
+    assert attributes["remaining_length"]["values"] == {"3": 1}
 
 
 def _break_parent(project: Path, how: str) -> None:

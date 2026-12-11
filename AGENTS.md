@@ -29,8 +29,12 @@ protocol model. A Python rewrite is planned in
   mmt-plugin projects, `examples/<name>/` (`plugin.yaml` from `import`,
   then edited; the committed `plugin.lock` and `generated/`;
   `src/<label>_impl.c`; `tests/*.yaml`, the corpus packets of the model
-  with the port's name and id, same bytes, values from the specs), and
-  `examples/websocket/` (#40), a WebSocket (RFC 6455) plugin made with
+  with the port's name and id, same bytes, values from the specs),
+  `examples/modbus/` (#183), a Modbus/TCP plugin made with `init`, not a
+  port: every attribute is a hook, the generated classification attaches it
+  to TCP port 502, and its packet tests use specification values on the
+  cyberlab and public captures they name; `examples/websocket/` (#40), a
+  WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
   mmt-dpi 1.11.0 runs it; `process_claimed_layer`, so that a protocol
@@ -48,10 +52,11 @@ protocol model. A Python rewrite is planned in
   hook registers them on `PROTO_S7COMM` and sets 1.11.0's
   `process_claimed_layer` flag on mmt-dpi's TPKT so the built-in
   tpkt/cotp/s7comm chain runs from the first segment. Labels are
-  `<protocol>_example`, ids 975-993, profile 1.10.2 pinned (1.11.0 for
-  `websocket`, `ocpp` and `s7comm_ext`). All 19 build and pass their
-  packet tests against mmt-dpi 1.10.2 (those three against 1.11.0; their
-  SDK tests skip on an older SDK);
+  `<protocol>_example`, ids 950-999 (the ports, `websocket` and `ocpp` at
+  976-993, `s7comm_ext` at 975, `modbus` at 950), profile 1.10.2 pinned
+  (1.11.0 for `modbus`, `websocket`, `ocpp` and `s7comm_ext`). All 20
+  build and pass their packet tests against mmt-dpi 1.10.2 (those four
+  against 1.11.0; their SDK tests skip on an older SDK);
   `examples/README.md` lists each one's label, id,
   parent, model fixes and hooks. After a generator change (or a version
   bump: `plugin.lock` records it), regenerate them all, as the README
@@ -166,8 +171,8 @@ protocol model. A Python rewrite is planned in
   `register_classification_function_with_parent_protocol_deferred` (a
   child attaches under a parent plugin that loads after it);
   `tests/unit/test_sdk_profile.py` pins that difference. The example ports
-  and `ocip-plugin/project` stay pinned to 1.10.2; `websocket`, `ocpp` and
-  `s7comm_ext` pin 1.11.0.
+  and `ocip-plugin/project` stay pinned to 1.10.2; `modbus`, `websocket`,
+  `ocpp` and `s7comm_ext` pin 1.11.0.
   Each `data_type` constant records its `size`, what mmt-dpi's
   `get_data_size_by_data_type()` returns: an attribute registers only with a
   `data_len` up to it, or 0 for a size of 0, so `generate` rejects a type of

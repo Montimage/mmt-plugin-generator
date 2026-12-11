@@ -9,6 +9,13 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- `examples/modbus` (#183): a Modbus/TCP example plugin,
+  `modbus_example` (id 950, SDK profile 1.11.0) on TCP port 502. Every
+  attribute is hook-extracted: the MBAP header, the function code and
+  exception bit/code, and the start address, quantity and written value
+  or values of the read and write function codes. Its packet tests use
+  specification values on cyberlab and public captures, and
+  `examples/README.md` documents the design and its evaluation.
 - `examples/s7comm_ext` (#184): an mmt-dpi 1.11.0 extension example
   that registers S7comm function, item and userdata fields on mmt-dpi's
   own `s7comm` protocol (`s7comm.function_code`, `s7comm.item_count`,
@@ -17,7 +24,6 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   process-claimed-layer flag on mmt-dpi's TPKT so the built-in
   TPKT/COTP/S7comm chain runs from the first segment; it registers no
   classifier and changes no existing attribute.
-
 - Community and contributor docs: `CODE_OF_CONDUCT.md` (Contributor
   Covenant), `SECURITY.md` (report to developer@montimage.eu or through
   GitHub private vulnerability reporting), issue forms and a pull request

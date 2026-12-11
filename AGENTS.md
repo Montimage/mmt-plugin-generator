@@ -29,8 +29,12 @@ protocol model. A Python rewrite is planned in
   mmt-plugin projects, `examples/<name>/` (`plugin.yaml` from `import`,
   then edited; the committed `plugin.lock` and `generated/`;
   `src/<label>_impl.c`; `tests/*.yaml`, the corpus packets of the model
-  with the port's name and id, same bytes, values from the specs), and
-  `examples/websocket/` (#40), a WebSocket (RFC 6455) plugin made with
+  with the port's name and id, same bytes, values from the specs),
+  `examples/modbus/` (#183), a Modbus/TCP plugin made with `init`, not a
+  port: every attribute is a hook, the generated classification attaches it
+  to TCP port 502, and its packet tests use specification values on the
+  cyberlab and public captures they name; `examples/websocket/` (#40), a
+  WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
   mmt-dpi 1.11.0 runs it; `process_claimed_layer`, so that a protocol
@@ -44,9 +48,11 @@ protocol model. A Python rewrite is planned in
   messages (RFC 7692, #107) with one decoder, `src/ws_inflate.c` and
   `src/ws_inflate.h`, copied byte for byte into each project (a project
   builds only its own `src/`). Labels are `<protocol>_example`,
-  ids 976-993, profile 1.10.2 pinned (1.11.0 for `websocket` and `ocpp`).
-  All 18 build and pass their packet tests against mmt-dpi 1.10.2 (those
-  two against 1.11.0; their SDK tests skip on an older SDK);
+  ids 950-999 (the ports, `websocket` and `ocpp` at 976-993, `modbus` at
+  950), profile 1.10.2 pinned (1.11.0 for `modbus`, `websocket` and
+  `ocpp`). All 19 build and pass their packet tests against mmt-dpi
+  1.10.2 (those three against 1.11.0; their SDK tests skip on an older
+  SDK);
   `examples/README.md` lists each one's label, id,
   parent, model fixes and hooks. After a generator change (or a version
   bump: `plugin.lock` records it), regenerate them all, as the README

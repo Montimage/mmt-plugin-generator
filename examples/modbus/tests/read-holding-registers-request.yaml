@@ -1,0 +1,85 @@
+# Packet test of examples/modbus, written from the Modbus specifications on a
+# frame of the P13 cyberlab trace named below. Format and rules: tests/corpus/README.md
+schema: 1
+id: "modbus/read-holding-registers-request"
+model: "modbus"
+summary: "A Read Holding Registers request: transaction 1, unit 1, start 0, quantity 2"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP port 502"
+  source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b sections 3.1.2 and 3.1.3"
+through: "tcp:port=502"
+bytes:
+  - "00 01 00 00 00 06 01 03 00 00 00 02"
+bytes_source: "UC3-modbus-unauth-write attack.pcap (sha256 5a8fd2c3a6e239f9fdd4ac1418efda11af6540085a89a7010de9fd1da3c8902f), frame 4: the TCP payload"
+expect:
+  protocol: "MODBUS_EXAMPLE"
+  proto_id: 950
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "transaction_id"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: Transaction Identifier"
+    - name: "protocol_id"
+      type: "MMT_U16_DATA"
+      offset: 2
+      length: 2
+      value: 0
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: Protocol Identifier, 0 for Modbus"
+    - name: "length"
+      type: "MMT_U16_DATA"
+      offset: 4
+      length: 2
+      value: 6
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: the following bytes, unit identifier included"
+    - name: "unit_id"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 1
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: Unit Identifier"
+    - name: "function_code"
+      type: "MMT_U8_DATA"
+      offset: 7
+      length: 1
+      value: 3
+      source: "MODBUS Application Protocol Specification V1.1b3 section 6.3: Read Holding Registers"
+    - name: "exception"
+      type: "MMT_U8_DATA"
+      offset: 7
+      length: 1
+      value: 0
+      source: "MODBUS Application Protocol Specification V1.1b3 section 7: an exception response is the function code plus 0x80"
+    - name: "start_address"
+      type: "MMT_U16_DATA"
+      offset: 8
+      length: 2
+      value: 0
+      source: "MODBUS Application Protocol Specification V1.1b3 section 6.3: Starting Address"
+    - name: "quantity"
+      type: "MMT_U16_DATA"
+      offset: 10
+      length: 2
+      value: 2
+      source: "MODBUS Application Protocol Specification V1.1b3 section 6.3: Quantity of Registers"
+    - name: "exception_code"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 section 7: only an exception response has one"
+    - name: "write_value"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 sections 6.5 and 6.6: not a single-coil or single-register write"
+    - name: "write_values"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 sections 6.11 and 6.12: not a write-multiple request"

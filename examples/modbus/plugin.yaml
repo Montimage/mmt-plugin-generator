@@ -1,5 +1,6 @@
 # Modbus/TCP (MODBUS Application Protocol Specification V1.1b3, and the
-# Modbus Messaging on TCP/IP Implementation Guide V1.0b) on TCP port 502.
+# Modbus Messaging on TCP/IP Implementation Guide V1.0b), on TCP port 502
+# or on another TCP port when its MBAP content is well-formed.
 # Every attribute is a hook: whether start_address, quantity and the written
 # values are present depends on the function code and on the direction of the
 # ADU (a read response does not repeat its address), which a packet offset
@@ -8,13 +9,12 @@ schema: 1
 protocol:
   label: "modbus_example"
   id: 950
+  session_context: true   # the session data hooks keep the request direction
   encoding: network       # big-endian integers
 sdk:
   profile: "1.11.0"
 parents:
-  - protocol: tcp         # tcp:port=502; either port, requests and responses
-    classify:
-      port: 502
+  - protocol: tcp         # port 502, or MBAP content on any port; attached by the hook
 attributes:
   # The MBAP header (implementation guide section 3.1).
   - name: transaction_id

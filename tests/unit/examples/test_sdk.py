@@ -69,6 +69,7 @@ PARENTED = sorted(set(NAMES) - NO_PARENT)
 #: OCPP's hook also attaches it under websocket_example (#96), with the
 #: deferred call: ``DEFERRED`` breaks that one.
 HOOKED = {
+    "modbus": ("PROTO_TCP", "PROTO_UDP"),
     "mongodb": ("PROTO_TCP", "PROTO_UDP"),
     "tcp": ("PROTO_IP", "PROTO_IPV6"),
     "ocpp": ("PROTO_TCP", "PROTO_UDP"),
@@ -358,7 +359,7 @@ def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
     assert [p for p in failed if "session" not in p] == failed[:1], doc["result"]["packets"]
     assert "through" in failed[0], doc["result"]["packets"]
     sessions = [p for p in failed if "session" in p]
-    assert bool(sessions) == (project.name in ("websocket", "ocpp")), failed
+    assert bool(sessions) == (project.name in ("modbus", "websocket", "ocpp")), failed
     for session in sessions:
         # Its packets of the plugin's are not classified any more.
         assert {(f["attribute"], f["actual"]) for f in session["failures"]} == {

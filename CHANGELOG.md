@@ -9,12 +9,18 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
-- `examples/modbus` (#183): a Modbus/TCP example plugin,
-  `modbus_example` (id 950, SDK profile 1.11.0) on TCP port 502. Every
+- `examples/modbus` (#183, extended by #189): a Modbus/TCP example
+  plugin, `modbus_example` (id 950, SDK profile 1.11.0). It keeps its
+  TCP-port-502 behavior and, on another TCP port, classifies only
+  well-formed MBAP content: protocol identifier 0, a valid length and
+  public function code, and conservative PDU byte-count checks, with a
+  split or trailing ADU accepted as TCP segmentation. Per-session state
+  keeps the request direction for function-code-dependent fields. Every
   attribute is hook-extracted: the MBAP header, the function code and
   exception bit/code, and the start address, quantity and written value
   or values of the read and write function codes. Its packet tests use
-  specification values on cyberlab and public captures, and
+  specification values on cyberlab and public captures; its session
+  tests cover port-5020 Modbus and non-Modbus traffic, and
   `examples/README.md` documents the design and its evaluation.
 - `examples/s7comm_ext` (#184): an mmt-dpi 1.11.0 extension example
   that registers S7comm function, item and userdata fields on mmt-dpi's

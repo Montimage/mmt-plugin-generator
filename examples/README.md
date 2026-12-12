@@ -37,7 +37,7 @@ Each directory is a project:
   come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
   parent, one of them also runs through it (`through`, below). The
-  WebSocket and OCPP examples also have session tests,
+  Modbus, WebSocket and OCPP examples also have session tests,
   `tests/session-*.yaml` (#99): TCP sessions, packet by packet, written
   from the same specifications.
 - `.gitignore`: `build/`.
@@ -54,7 +54,7 @@ uv run mmt-plugin -C examples/dns test --sdk <dir>/opt/mmt --cc gcc --sanitize
 `validate`, `build` and `test --sanitize` on each one, then breaks each
 parent's classification and checks that only the run through the parent
 fails (and the session tests, which run through it too), runs the
-WebSocket and OCPP examples' session tests under the sanitizers, and an
+WebSocket and OCPP examples' deeper session-test suites under the sanitizers, and an
 OCPP session with the two plugins side by side; CI runs both.
 
 ## The ports
@@ -90,9 +90,9 @@ hook file that includes `tcpip/mmt_tcpip.h` would not compile.
 A parent with a fixed header (Ethernet, UDP), or a TCP parent matched by
 port alone, is attached by the generated code (`parents[].classify`). TCP
 and IPv4 have a header of variable length, so the examples whose
-classification reads their payload (`tcp`, `tpkt`, `mongodb`, `websocket`
-and `ocpp`) attach theirs in `<label>_hook_register_parents`. The UDP
-parents match the destination port only, so they classify requests, not
+classification reads their payload (`tcp`, `tpkt`, `modbus`, `mongodb`,
+`websocket` and `ocpp`) attach theirs in `<label>_hook_register_parents`.
+The UDP parents match the destination port only, so they classify requests, not
 the answers.
 
 ## Hooks
@@ -101,9 +101,10 @@ the answers.
   3162) is found by its type, inside the packet's Length and the captured
   bytes.
 - `tcp`, `tpkt`, `mongodb`: the parent registration, as above.
-- `modbus`: every attribute: the function code and the direction decide
-  which PDU fields are present (below, "Modbus/TCP"). The port-only parent
-  registration is generated.
+- `modbus`: every attribute, the parent registration and the session
+  data. The classifier keeps port 502 and recognizes well-formed MBAP
+  content on another TCP port; the session data remembers the request
+  direction (below, "Modbus/TCP").
 - `websocket`: every attribute, the parent registration and the session
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
@@ -172,15 +173,16 @@ protocol. On mmt-dpi 1.11.0, a protocol whose `plugin.yaml` sets
 
 Not a port: the corpus has no Modbus model. `mmt-plugin init
 modbus_example --id 950 --parent tcp:port=502` made the project; then
-`plugin.yaml` got the attributes and `src/modbus_example_impl.c` their
-hooks. The packet tests are ADUs of the cyberlab traces and the public
-CC BY 4.0 captures named in them, each expected value written from the
-MODBUS Application Protocol Specification V1.1b3 or the Modbus Messaging
-on TCP/IP Implementation Guide V1.0b.
+`plugin.yaml` got the attributes and session context, and
+`src/modbus_example_impl.c` their hooks and the parent registration. The
+packet tests are ADUs of the cyberlab traces and the public CC BY 4.0
+captures named in them, each expected value written from the MODBUS
+Application Protocol Specification V1.1b3 or the Modbus Messaging on
+TCP/IP Implementation Guide V1.0b.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
-| `modbus` | `modbus_example` | 950 | `tcp`, port 502 (either direction) | the MBAP header, the function code and exception bit/code, and the address, quantity and written value or values the function code and direction carry |
+| `modbus` | `modbus_example` | 950 | `tcp`, port 502 or well-formed MBAP content | the MBAP header, the function code and exception bit/code, and the address, quantity and written value or values the function code and direction carry |
 
 Every attribute is a hook, without an offset: a read response does not
 repeat its start address and quantity, while the write responses of
@@ -188,43 +190,68 @@ function codes 5, 6, 15 and 16 echo them, so whether a field is present
 depends on the function code and the direction. The id 950 is the first
 free id of the third-party range, below the ports' 976-993.
 
-- **Classification.** The generated `classify` attaches the protocol to
-  TCP port 502, source or destination, so a session is classified in both
-  directions. The implementation guide's port 502 is the only
-  classification key: the example does not try to recognize Modbus on
-  another port.
-- **Attributes.** `transaction_id`, `protocol_id`, `length` and `unit_id`
-  are the MBAP header (implementation guide section 3.1). `function_code`
+- **Classification.** The hook registers the classifier above TCP. On
+  port 502 it keeps the behavior of #183: a segment with a payload is
+  Modbus when either port is 502, so existing deployments and malformed
+  traffic on the assigned port behave exactly as before. On another port
+  the segment itself has to be evidence: it starts with an MBAP header
+  whose protocol identifier is 0, whose length is 2 to 254 and whose
+  function code is a public Modbus function; a complete ADU also passes
+  conservative PDU shape checks (the fixed request/response lengths of
+  functions 5 and 6 and the byte counts of read and write-multiple
+  PDUs), and later ADUs in the same segment are checked the same way.
+  A valid ADU continuing into the next segment, or one trailing a
+  complete ADU, is accepted because TCP may segment the stream anywhere.
+  This strict chain of length, function and byte-count checks, rather
+  than a configurable port list, is what keeps unrelated TCP traffic on
+  a non-standard port from becoming Modbus.
+- **Direction and attributes.** On port 502 the direction is the port,
+  as before. Elsewhere the session remembers which packet direction is
+  the request's, first from a definite PDU shape (an exception, a
+  non-length-6 read response, or a write-multiple request or response),
+  then from the service/ephemeral port pair, then from the session's
+  opening direction. Later definite evidence that contradicts the first
+  inference flips it; function codes 5 and 6 echo the same fields in
+  both directions and need no distinction. In the harness's direct
+  packet tests, which have no TCP session, the PDU shape is the
+  fallback. `transaction_id`, `protocol_id`, `length` and `unit_id` are
+  the MBAP header (implementation guide section 3.1). `function_code`
   is the function code without the 0x80 exception bit, as tshark reports
   it; `exception` is that bit, and `exception_code` is present in an
   exception response. `start_address` and `quantity` are present in read
   and write-multiple requests and in the write responses that echo them;
   `write_value` is the value of function codes 5 and 6; `write_values`
   the written bytes of function codes 15 and 16 (the packed coil bits or
-  the register bytes), at most one byte count. A response is recognized
-  from the TCP ports; in the harness's direct packet tests, which have no
-  TCP header, from the PDU shape.
-- **One ADU at a time.** mmt-dpi has no TCP reassembly for plugins, so an
-  ADU split over segments reports nothing; a segment with several ADUs
+  the register bytes), at most one byte count.
+- **One ADU at a time.** mmt-dpi has no TCP reassembly for plugins, so
+  an ADU split over segments reports nothing, although the segment that
+  starts it can classify the session; a segment with several ADUs
   reports the first one. A packet whose captured bytes do not hold the
   whole first ADU, whose protocol identifier is not 0, or whose MBAP
-  length is impossible reports nothing. The captures this example was
-  written from put each ADU in one segment.
+  length is impossible reports nothing. The GSBP-CP captures of #189 put
+  each ADU in one segment.
 - **Evaluation.** `skills/mmt-plugin-generator/scripts/pcap_eval.py`
-  passed against tshark on the cyberlab UC2/UC3 Modbus traces of #183
-  (every expected frame classified, no drift on the compared fields, no
-  classification of another protocol displaced), on a 100-frame extract
-  of ZeroSWARM Normal data v2 (function codes 2, 3, 4, 15 and 16;
-  `write_values` agreeing with `modbus.data` where tshark has it) and on
-  the PV-inverter session4 capture (exception responses agreeing with
-  `modbus.exception_code`). The run notes are in the pull request, not in
+  passed against tshark on all four public GSBP-CP captures of #189
+  (Modbus/TCP on port 5020): every expected payload frame was classified
+  (S0 63298/63298, S1 15890/15890, S3 5460/5460 and S4 6862/6862), every
+  compared MBAP, function, exception-code, address and quantity field
+  agreed with tshark, and no frame outside the port-5020 scope was
+  classified. tshark ran with `tcp.port==5020` decoded as `mbtcp` and
+  its Modbus/TCP port preference set to 5020 so it populated the PDU
+  fields. On the port-502 cyberlab and public traces of #183 the packet counts,
+  attribute values and tshark drift were unchanged from `main`; on the
+  MQTT and S7comm controls the new classifier reported zero Modbus
+  packets. The run notes are in the pull request, not in
   the repository.
 
 Its packet tests cover a Read Holding Registers request and response, a
 Write Single Register request, an exception response, and Write Multiple
-Coils and Write Multiple Registers requests and responses. They do not
-cover a segmented ADU (not reassembled, above), a segment with several
-ADUs (the first is reported) or broadcast unit identifier 0.
+Coils and Write Multiple Registers requests and responses. Its session
+tests cover a port-5020 request/response exchange (including the
+direction-ambiguous length-6 read response) and non-Modbus payloads on
+the same port. They do not cover a segmented ADU (not
+reassembled, above), a segment with several ADUs (the first is reported)
+or broadcast unit identifier 0.
 
 ## WebSocket
 

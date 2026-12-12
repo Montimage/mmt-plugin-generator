@@ -7,16 +7,16 @@
   "sdk_profile": "1.11.0",
   "model": {
     "format": "yaml",
-    "sha256": "3fcdd924de658aec0cdcca3c23f3238b2ddb5361dde6eba76a42df81b3db2c56"
+    "sha256": "fad6680c3c76edf40d9a216716f30e1a3ea7440f8b81b3df850cb331acbfc9a9"
   },
   "files": [
     {
       "path": "generated/modbus_example_mmt_plugin.c",
-      "sha256": "437196dccdbe7047a982a1d9ecdb0bcd7a7a25ea2d59426f7e0a817e9f718d6e"
+      "sha256": "f7b316965e7fd4f4a0f4207370d2d5fd69e9c84edf22bd692dcf55f453941271"
     },
     {
       "path": "generated/modbus_example_mmt_plugin.h",
-      "sha256": "dcf136b4bc2edc5b01170d520bd708b4ebce032d7629b110900354aa3fe00ca6"
+      "sha256": "aeca0084498b696477f44c256c604bfc61f6420a0949bd451c628f8b9fd274be"
     }
   ]
 }

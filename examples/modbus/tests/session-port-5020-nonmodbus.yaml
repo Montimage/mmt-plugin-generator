@@ -1,0 +1,49 @@
+# Session test of examples/modbus: non-Modbus TCP payloads on the same
+# non-standard port as session-port-5020. Format and rules:
+# tests/corpus/README.md, Session files
+schema: 1
+id: "modbus/session-port-5020-nonmodbus"
+model: "modbus"
+summary: "A close MBAP-shaped payload with an invalid function code, then an HTTP answer, is not Modbus"
+source: "MODBUS Application Protocol Specification V1.1b3 section 5 (the public function codes); Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1 (the MBAP header)"
+session:
+  through: "tcp:dport=5020,sport=49152"
+  protocol: "MODBUS_EXAMPLE"
+  proto_id: 950
+  attributes:
+    - name: "exception"
+      type: "MMT_U8_DATA"
+    - name: "exception_code"
+      type: "MMT_U8_DATA"
+    - name: "function_code"
+      type: "MMT_U8_DATA"
+    - name: "length"
+      type: "MMT_U16_DATA"
+    - name: "protocol_id"
+      type: "MMT_U16_DATA"
+    - name: "quantity"
+      type: "MMT_U16_DATA"
+    - name: "start_address"
+      type: "MMT_U16_DATA"
+    - name: "transaction_id"
+      type: "MMT_U16_DATA"
+    - name: "unit_id"
+      type: "MMT_U8_DATA"
+    - name: "write_value"
+      type: "MMT_U16_DATA"
+    - name: "write_values"
+      type: "MMT_BINARY_VAR_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "MBAP-shaped, but function code 9 is not a public Modbus function"
+    bytes:
+      - "00 01 00 00 00 06 01 09 00 10 41 06"
+    expect: "none"
+  - from: "server"
+    text: "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+    bytes:
+      - "48 54 54 50 2f 31 2e 31 20 32 30 30 20 4f 4b 0d"
+      - "0a 43 6f 6e 74 65 6e 74 2d 4c 65 6e 67 74 68 3a"
+      - "20 30 0d 0a 0d 0a"
+    expect: "none"

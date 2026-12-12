@@ -22,7 +22,6 @@
 #include "mmt_log.h"
 
 /* The functions of this file, in the order they are defined. */
-static mmt_classify_verdict_t modbus_example_classify_after_tcp(ipacket_t *ipacket, unsigned previous_index);
 
 /* --- transaction_id: MMT_U16_DATA, extracted by a user hook (no offset) */
 
@@ -45,68 +44,6 @@ static mmt_classify_verdict_t modbus_example_classify_after_tcp(ipacket_t *ipack
 /* --- write_value: MMT_U16_DATA, extracted by a user hook (no offset) */
 
 /* --- write_values: MMT_BINARY_VAR_DATA, extracted by a user hook (no offset) */
-
-/*
- * Classifies MODBUS_EXAMPLE after its parent tcp (plugin.yaml), in a
- * segment with a payload: when the source or destination port is 502,
- * MODBUS_EXAMPLE starts with the payload, after the TCP header and its
- * options (the header's data offset), at previous_index + 1.
- */
-static mmt_classify_verdict_t modbus_example_classify_after_tcp(ipacket_t *ipacket, unsigned previous_index)
-{
-    classified_proto_t next;
-    int64_t caplen = (int64_t) ipacket->p_hdr->caplen;
-    int64_t start = (int64_t) get_packet_offset_at_index(ipacket, previous_index);
-    int64_t end = caplen;
-    int64_t header;
-    const uint8_t *p;
-
-    /* The TCP header: the ports, and at byte 12 its length in 32-bit words. */
-    if (start < 0 || start > caplen - 20) {
-        return MMT_CLASSIFY_SKIP;
-    }
-    p = &ipacket->data[start];
-    header = (int64_t) (p[12] >> 4) * 4;
-    if (header < 20 || header > caplen - start) {
-        return MMT_CLASSIFY_SKIP;
-    }
-    if ((((uint64_t) p[0] << 8) | (uint64_t) p[1]) != 0x1f6u && (((uint64_t) p[2] << 8) | (uint64_t) p[3]) != 0x1f6u) {
-        return MMT_CLASSIFY_SKIP;
-    }
-    /* The segment ends with its IP packet, not with the capture: a short
-       frame has padding after it. */
-    if (previous_index > 0) {
-        int64_t ip = (int64_t) get_packet_offset_at_index(ipacket, previous_index - 1);
-        int64_t length = 0;
-
-        if (ip >= 0 && ip < start && ip <= caplen - 6) {
-            const uint8_t *q = &ipacket->data[ip];
-
-            if ((q[0] >> 4) == 4) {
-                /* The IPv4 total length; 0 in a capture of a segmentation offload. */
-                length = (int64_t) ((unsigned) q[2] << 8 | q[3]);
-            } else if ((q[0] >> 4) == 6 && (q[4] != 0 || q[5] != 0)) {
-                /* The IPv6 header, then its payload length. */
-                length = 40 + (int64_t) ((unsigned) q[4] << 8 | q[5]);
-            }
-        }
-        if (length > 0 && ip + length < end) {
-            end = ip + length;
-        }
-    }
-    /* A segment without a payload (a SYN, an ACK) is not classified. */
-    if (end - start <= header) {
-        return MMT_CLASSIFY_SKIP;
-    }
-    memset(&next, 0, sizeof(next));
-    next.proto_id = PROTO_MODBUS_EXAMPLE;
-    next.offset = (uint16_t) header;
-    next.status = Classified;
-    if (!set_classified_proto(ipacket, previous_index + 1, next)) {
-        return MMT_CLASSIFY_SKIP;
-    }
-    return MMT_CLASSIFY_MATCHED;
-}
 
 /* The attribute table, in id order; registered by init_modbus_example_proto_struct(). */
 static attribute_metadata_t modbus_example_attributes_metadata[MODBUS_EXAMPLE_ATTRIBUTES_NB] = {
@@ -145,15 +82,17 @@ int init_modbus_example_proto_struct(void)
             return 0;
         }
     }
+    register_session_data_initialization_function(protocol_struct, modbus_example_hook_session_data_init);
+    register_session_data_cleanup_function(protocol_struct, modbus_example_hook_session_data_cleanup);
+    if (!register_session_data_analysis_function(protocol_struct, modbus_example_hook_session_data_analysis)) {
+        mmt_log_error("init_modbus_example_proto_struct: register_session_data_analysis_function failed");
+        return 0;
+    }
     if (!register_protocol(protocol_struct, PROTO_MODBUS_EXAMPLE)) {
         mmt_log_error("init_modbus_example_proto_struct: cannot register protocol %d", PROTO_MODBUS_EXAMPLE);
         return 0;
     }
-    if (!register_classification_function_with_parent_protocol(354 /* PROTO_TCP */, modbus_example_classify_after_tcp, 5)) {
-        mmt_log_error("init_modbus_example_proto_struct: cannot attach to the parent protocol tcp");
-        return 0;
-    }
-    /* User code (src/modbus_example_impl.c) attaches the protocol to its other parents. */
+    /* User code (src/modbus_example_impl.c) attaches the protocol to its parents. */
     if (!modbus_example_hook_register_parents(protocol_struct)) {
         mmt_log_error("init_modbus_example_proto_struct: modbus_example_hook_register_parents() failed");
         return 0;

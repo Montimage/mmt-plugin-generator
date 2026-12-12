@@ -30,10 +30,12 @@ protocol model. A Python rewrite is planned in
   then edited; the committed `plugin.lock` and `generated/`;
   `src/<label>_impl.c`; `tests/*.yaml`, the corpus packets of the model
   with the port's name and id, same bytes, values from the specs),
-  `examples/modbus/` (#183), a Modbus/TCP plugin made with `init`, not a
-  port: every attribute is a hook, the generated classification attaches it
-  to TCP port 502, and its packet tests use specification values on the
-  cyberlab and public captures they name; `examples/websocket/` (#40), a
+  `examples/modbus/` (#183, extended by #189), a Modbus/TCP plugin made
+  with `init`, not a port: every attribute is a hook, its hook classification
+  keeps TCP port 502 and recognizes well-formed MBAP content on another TCP
+  port, its session state keeps the request direction, and its packet and
+  session tests use specification values (the packet tests on the cyberlab
+  and public captures they name); `examples/websocket/` (#40), a
   WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
@@ -73,8 +75,8 @@ protocol model. A Python rewrite is planned in
   and `test_sdk.py` (`validate`, `build` and `test --sanitize` on each
   one, then each parent's classification broken, which fails only the
   run through it and the session tests; the WebSocket and OCPP examples'
-  session tests (#99, #107), 24 and 23, under the sanitizers with corrupted
-  copies, and one without its CALL; then an OCPP session through the
+  deeper session-test suites (#99, #107), 24 and 23, under the sanitizers
+  with corrupted copies, and one without its CALL; then an OCPP session through the
   harness `test` built, next to the WebSocket plugin, under it; needs
   `MMT_GOLDEN_SDK`).
 - `ocip-plugin/` (#134): the work folder of the Cisco BroadWorks OCI-P
@@ -625,7 +627,7 @@ protocol model. A Python rewrite is planned in
   (`build` on every corpus model), `tests/unit/packettest/test_sdk.py`
   (`test` on every corpus model), `tests/unit/examples/test_sdk.py`
   (`build` and `test` on every example, and the WebSocket and OCPP
-  session tests), `tests/unit/ocip/test_sdk.py` (`build` and
+  deeper session-test suites), `tests/unit/ocip/test_sdk.py` (`build` and
   `test --sanitize` on `ocip-plugin/project`, #138), `tests/unit/init/test_sdk.py` (`init` then `test`),
   `tests/unit/pluginyaml/test_sdk.py` (a `plugin.yaml` project classified
   by its generated parent code), `tests/unit/scaffold/test_sdk.py`

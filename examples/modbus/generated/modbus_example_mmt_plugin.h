@@ -85,6 +85,15 @@ int modbus_example_hook_extract_write_value(const ipacket_t *packet, mmt_proto_i
 /* Extracts attribute write_values, which has no offset in the model, into extracted_data->data; returns 1 when extracted, 0 when absent. */
 int modbus_example_hook_extract_write_values(const ipacket_t *packet, mmt_proto_index_t proto_index, attribute_t *extracted_data);
 
+/* Creates the session data of a new session (session_context = "true"). */
+void modbus_example_hook_session_data_init(ipacket_t *ipacket, unsigned index);
+
+/* Frees the session data of a session. */
+void modbus_example_hook_session_data_cleanup(mmt_session_t *session, unsigned index);
+
+/* Updates the session data from a packet. */
+int modbus_example_hook_session_data_analysis(ipacket_t *ipacket, unsigned index);
+
 /* Attaches the protocol to the parents the generated code does not attach (the model's parents without classify); returns 1, or 0 to fail the load. */
 int modbus_example_hook_register_parents(protocol_t *protocol_struct);
 

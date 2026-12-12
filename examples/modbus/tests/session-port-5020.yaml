@@ -1,0 +1,161 @@
+# Session test of examples/modbus, written from the Modbus specifications:
+# its packets run in order, one TCP connection on the non-standard port 5020.
+# Format and rules: tests/corpus/README.md, Session files
+schema: 1
+id: "modbus/session-port-5020"
+model: "modbus"
+summary: "Read Coils, Write Single Register and Read Holding Registers requests and responses on TCP port 5020"
+source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1 (the MBAP header); MODBUS Application Protocol Specification V1.1b3 sections 6.1, 6.3 and 6.6 (the request and response layouts)"
+session:
+  through: "tcp:dport=5020,sport=49152"
+  protocol: "MODBUS_EXAMPLE"
+  proto_id: 950
+  attributes:
+    - name: "exception"
+      type: "MMT_U8_DATA"
+    - name: "exception_code"
+      type: "MMT_U8_DATA"
+    - name: "function_code"
+      type: "MMT_U8_DATA"
+    - name: "length"
+      type: "MMT_U16_DATA"
+    - name: "protocol_id"
+      type: "MMT_U16_DATA"
+    - name: "quantity"
+      type: "MMT_U16_DATA"
+    - name: "start_address"
+      type: "MMT_U16_DATA"
+    - name: "transaction_id"
+      type: "MMT_U16_DATA"
+    - name: "unit_id"
+      type: "MMT_U8_DATA"
+    - name: "write_value"
+      type: "MMT_U16_DATA"
+    - name: "write_values"
+      type: "MMT_BINARY_VAR_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "transaction 0: Read Coils, address 0, quantity 8"
+    bytes:
+      - "00 00 00 00 00 06 01 01 00 00 00 08"
+    expect:
+      attributes:
+        - name: "transaction_id"
+          value: 0
+        - name: "protocol_id"
+          value: 0
+        - name: "length"
+          value: 6
+        - name: "unit_id"
+          value: 1
+        - name: "function_code"
+          value: 1
+        - name: "exception"
+          value: 0
+        - name: "start_address"
+          value: 0
+        - name: "quantity"
+          value: 8
+  - from: "server"
+    text: "three data bytes: a length-6 read response, the direction-ambiguous shape"
+    bytes:
+      - "00 00 00 00 00 06 01 01 03 01 02 03"
+    expect:
+      attributes:
+        - name: "transaction_id"
+          value: 0
+        - name: "protocol_id"
+          value: 0
+        - name: "length"
+          value: 6
+        - name: "unit_id"
+          value: 1
+        - name: "function_code"
+          value: 1
+        - name: "exception"
+          value: 0
+  - from: "client"
+    text: "transaction 1: Write Single Register, address 16, value 0x4106"
+    bytes:
+      - "00 01 00 00 00 06 01 06 00 10 41 06"
+    expect:
+      attributes:
+        - name: "transaction_id"
+          value: 1
+        - name: "protocol_id"
+          value: 0
+        - name: "length"
+          value: 6
+        - name: "unit_id"
+          value: 1
+        - name: "function_code"
+          value: 6
+        - name: "exception"
+          value: 0
+        - name: "start_address"
+          value: 16
+        - name: "write_value"
+          value: 16646
+  - from: "server"
+    text: "the response echoes the Write Single Register request"
+    bytes:
+      - "00 01 00 00 00 06 01 06 00 10 41 06"
+    expect:
+      attributes:
+        - name: "transaction_id"
+          value: 1
+        - name: "protocol_id"
+          value: 0
+        - name: "length"
+          value: 6
+        - name: "unit_id"
+          value: 1
+        - name: "function_code"
+          value: 6
+        - name: "exception"
+          value: 0
+        - name: "start_address"
+          value: 16
+        - name: "write_value"
+          value: 16646
+  - from: "client"
+    text: "transaction 2: Read Holding Registers, address 0, quantity 2"
+    bytes:
+      - "00 02 00 00 00 06 01 03 00 00 00 02"
+    expect:
+      attributes:
+        - name: "transaction_id"
+          value: 2
+        - name: "protocol_id"
+          value: 0
+        - name: "length"
+          value: 6
+        - name: "unit_id"
+          value: 1
+        - name: "function_code"
+          value: 3
+        - name: "exception"
+          value: 0
+        - name: "start_address"
+          value: 0
+        - name: "quantity"
+          value: 2
+  - from: "server"
+    text: "two registers, 10 and 20: the response does not repeat address or quantity"
+    bytes:
+      - "00 02 00 00 00 07 01 03 04 00 0a 00 14"
+    expect:
+      attributes:
+        - name: "transaction_id"
+          value: 2
+        - name: "protocol_id"
+          value: 0
+        - name: "length"
+          value: 7
+        - name: "unit_id"
+          value: 1
+        - name: "function_code"
+          value: 3
+        - name: "exception"
+          value: 0

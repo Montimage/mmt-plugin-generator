@@ -309,7 +309,10 @@ static bool mb_segment_at(const ipacket_t *ipacket, unsigned tcp_index, struct m
                 end = ip + length;
             }
         } else if (ip_proto == PROTO_IPV6 && ip < caplen && caplen - ip >= 6) {
-            end = ip + 40 + mb_be16(ipacket->data + ip + 4);
+            unsigned length = mb_be16(ipacket->data + ip + 4);
+            if (length > 0) { /* 0: a capture of a segmentation offload */
+                end = ip + 40 + length;
+            }
         }
     }
     seg->base = tcp + header;

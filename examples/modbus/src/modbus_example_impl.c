@@ -16,9 +16,9 @@
  * well-formed MBAP header with protocol identifier 0, a length of 2 to 254 and
  * a valid public function code. A complete ADU also passes the PDU shape
  * checks below; later ADUs in the segment are checked the same way. A valid
- * ADU continuing into the next segment, or one trailing a complete ADU, is
- * enough to classify the session: TCP may segment the stream anywhere, but
- * the random binary or text protocols of the controls do not have this shape.
+ * ADU trailing a complete ADU is accepted as TCP segmentation, but a split
+ * first ADU is not enough to classify the session: the bytes in hand must
+ * contain one complete, well-formed ADU before the session becomes Modbus.
  *
  * The direction decides the PDU fields: read responses (function codes 1 to
  * 4) do not repeat their start address and quantity, while write responses of
@@ -35,7 +35,7 @@
  * fields in both directions, so their echo needs no distinction.
  *
  * mmt-dpi has no TCP reassembly for a plugin: an ADU split over segments is
- * not reported, although the segment that starts it can classify the session.
+ * not reported, and a split first ADU is not enough to classify the session.
  * The GSBP-CP traces of #189 put each ADU in one segment.
  */
 #include <stdbool.h>
@@ -245,8 +245,8 @@ static bool mb_complete_adu_valid(const uint8_t *p, unsigned n, unsigned *total)
 
 /*
  * Whether the payload is Modbus evidence on an arbitrary port: a valid first
- * ADU (complete, or continuing into the next segment), then every later ADU
- * valid too, with a partial final ADU accepted as TCP segmentation.
+ * ADU (a header and function code alone are not enough evidence), then every
+ * later ADU valid too, with a partial final ADU accepted as TCP segmentation.
  */
 static bool mb_recognize(const uint8_t *p, unsigned n)
 {
@@ -257,7 +257,7 @@ static bool mb_recognize(const uint8_t *p, unsigned n)
         return false;
     }
     if (first.total > n) {
-        return true; /* the first ADU is split over segments */
+        return false; /* a split first ADU is not yet evidence */
     }
     if (!mb_pdu_plausible(p, &first)) {
         return false;

@@ -4,7 +4,7 @@
 schema: 1
 id: "modbus/session-port-5020-nonmodbus"
 model: "modbus"
-summary: "A close MBAP-shaped payload with an invalid function code, then an HTTP answer, is not Modbus"
+summary: "A close MBAP-shaped payload with an invalid function code, an HTTP answer, and an incomplete MBAP prefix are not Modbus"
 source: "MODBUS Application Protocol Specification V1.1b3 section 5 (the public function codes); Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1 (the MBAP header)"
 session:
   through: "tcp:dport=5020,sport=49152"
@@ -46,4 +46,15 @@ packets:
       - "48 54 54 50 2f 31 2e 31 20 32 30 30 20 4f 4b 0d"
       - "0a 43 6f 6e 74 65 6e 74 2d 4c 65 6e 67 74 68 3a"
       - "20 30 0d 0a 0d 0a"
+    expect: "none"
+  - from: "server"
+    text: "an incomplete MBAP header and function code alone are not evidence: length 20, Read Holding Registers"
+    bytes:
+      - "13 37 00 00 00 14 01 03"
+    expect: "none"
+  - from: "server"
+    text: "the continuation completes the ADU with byte count 0, not the 17 its length requires"
+    bytes:
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00"
     expect: "none"

@@ -200,11 +200,12 @@ free id of the third-party range, below the ports' 976-993.
   conservative PDU shape checks (the fixed request/response lengths of
   functions 5 and 6 and the byte counts of read and write-multiple
   PDUs), and later ADUs in the same segment are checked the same way.
-  A valid ADU continuing into the next segment, or one trailing a
-  complete ADU, is accepted because TCP may segment the stream anywhere.
+  The first ADU must be complete: a header and function code continuing
+  into the next segment are not enough evidence. A partial ADU trailing
+  a complete ADU is accepted because TCP may segment the stream anywhere.
   This strict chain of length, function and byte-count checks, rather
-  than a configurable port list, is what keeps unrelated TCP traffic on
-  a non-standard port from becoming Modbus.
+  than a configurable port list, is what keeps TCP traffic without a
+  complete, well-formed ADU on a non-standard port from becoming Modbus.
 - **Direction and attributes.** On port 502 the direction is the port,
   as before. Elsewhere the session remembers which packet direction is
   the request's, first from a definite PDU shape (an exception, a
@@ -224,12 +225,12 @@ free id of the third-party range, below the ports' 976-993.
   the written bytes of function codes 15 and 16 (the packed coil bits or
   the register bytes), at most one byte count.
 - **One ADU at a time.** mmt-dpi has no TCP reassembly for plugins, so
-  an ADU split over segments reports nothing, although the segment that
-  starts it can classify the session; a segment with several ADUs
-  reports the first one. A packet whose captured bytes do not hold the
-  whole first ADU, whose protocol identifier is not 0, or whose MBAP
-  length is impossible reports nothing. The GSBP-CP captures of #189 put
-  each ADU in one segment.
+  an ADU split over segments reports nothing and, when it is the first
+  ADU the classifier sees, does not classify the session either; a
+  segment with several ADUs reports the first one. A packet whose
+  captured bytes do not hold the whole first ADU, whose protocol
+  identifier is not 0, or whose MBAP length is impossible reports
+  nothing. The GSBP-CP captures of #189 put each ADU in one segment.
 - **Evaluation.** `skills/mmt-plugin-generator/scripts/pcap_eval.py`
   passed against tshark on all four public GSBP-CP captures of #189
   (Modbus/TCP on port 5020): every expected payload frame was classified

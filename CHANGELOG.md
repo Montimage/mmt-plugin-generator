@@ -13,8 +13,9 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   plugin, `modbus_example` (id 950, SDK profile 1.11.0). It keeps its
   TCP-port-502 behavior and, on another TCP port, classifies only
   well-formed MBAP content: protocol identifier 0, a valid length and
-  public function code, and conservative PDU byte-count checks, with a
-  split or trailing ADU accepted as TCP segmentation. Per-session state
+  public function code, and conservative PDU byte-count checks. The
+  first ADU must be complete; only a trailing ADU may be partial.
+  Per-session state
   keeps the request direction for function-code-dependent fields. Every
   attribute is hook-extracted: the MBAP header, the function code and
   exception bit/code, and the start address, quantity and written value

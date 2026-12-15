@@ -1,0 +1,104 @@
+<beginning>
+<!-- Attack: Internal spearphishing (T1534): an attacker who controls one mailbox of the organisation mails a colleague in the same domain through the internal mail server, with a link to a credential-harvest page or payload, abusing the trust in an internal sender.
+     Signal: SMTP, client to server, one session whose envelope MAIL FROM domain equals its RCPT TO domain (internal to internal) and whose message text then carries an http:// or https:// link whose host is a bare IPv4 address or whose path names a login page (login, logon, signin, verify, password, owa, webmail, sso, auth, account). Distinctive because internal colleague mail seldom links to a raw IP address or to a sign-in page; that is the credential-harvest pattern MITRE describes for T1534.
+     Strength: heuristic
+     Sources: https://attack.mitre.org/techniques/T1534/ (internal spearphishing with links to sites that mimic login interfaces); detection: https://attack.mitre.org/techniques/T1534/ (DET0054: internal mail with links leading to credential harvesting)
+     References: ATT&CK T1534, T1566.002; CAPEC CAPEC-163; CVE none found
+     Thresholds: none; one alert per SMTP session (client address and port) that matches, state kept 600 s.
+     Fields: gate moved for mmt-plugin-generator #178: with smtp_example loaded, mmt-dpi's smtp no longer classifies the session, so smtp.packet_count is replaced by SMTP_EXAMPLE.is_client (a client segment of an SMTP session). The embedded function still reads tcp.p_payload: the envelope domains are in SMTP_EXAMPLE.mail_from and rcpt_to, but the message body's links are not a plugin field (DPI WORKAROUND kept).
+     Evidence: lab/shared/G2 smtp-delivery internal-phish.pcap (real swaks to Postfix, lab capture); benign: smtp-delivery benign-mail.pcap (real internal mail without link) and the cyberlab benign-noise set. Same per-trace verdicts as the batch-3 rule 395 on all 57 batch-3 traces. -->
+<property value="THEN" delay_units="s" delay_min="0" delay_max="0" property_id="395" type_property="ATTACK"
+    description="Internal spearphishing (T1534): SMTP mail from one internal address to another in the same domain carrying a raw-IP or login-page link">
+    <event value="COMPUTE" event_id="1"
+        description="SMTP client packet of an internal-to-internal session whose message carries a raw-IP or login-page link"
+        boolean_expression="((SMTP_EXAMPLE.is_client == 1) &amp;&amp; (#em_int_phish( tcp.p_payload, tcp.payload_len, ip.src, ip.dst, tcp.src_port, meta.utime ) == 1))"/>
+    <event value="COMPUTE" event_id="2"
+        description="addresses"
+        boolean_expression="(ip.src != ip.dst)"/>
+</property>
+<embedded_functions><![CDATA[
+#include <ctype.h>
+#define IP_SLOTS 2048
+#define IP_TTL 600
+static inline unsigned int em_ip4( const void *p ){
+	const unsigned char *d = (const unsigned char *) p;
+	unsigned int a = d[0];
+	a = a * 256u + d[1];
+	a = a * 256u + d[2];
+	return a * 256u + d[3];
+}
+static inline int em_ci( const char *p, size_t n, const char *lit ){
+	size_t i, m = strlen( lit );
+	if( n < m ) return 0;
+	for( i = 0; i < m; i++ ) if( tolower( (unsigned char) p[i] ) != lit[i] ) return 0;
+	return 1;
+}
+struct em_ip_sess { unsigned int c, s, port, dom; long t; int internal, fired, used; };
+static struct em_ip_sess em_ip_tab[IP_SLOTS];
+/* hash of the domain after '@' in an address, up to '>', space, CR or LF; 0 when absent */
+static inline unsigned int em_dom_hash( const char *p, size_t n ){
+	size_t i = 0; unsigned int h = 2166136261u; int at = 0, k = 0;
+	for( ; i < n && p[i] != '\n' && p[i] != '>'; i++ ){
+		if( p[i] == '@' ){ at = 1; h = 2166136261u; k = 0; continue; }
+		if( at ){
+			if( p[i] == ' ' || p[i] == '\r' ) break;
+			h = ( h ^ (unsigned char) tolower( (unsigned char) p[i] ) ) * 16777619u; k++;
+		}
+	}
+	return ( at && k > 0 ) ? ( h | 1u ) : 0;
+}
+static inline int em_is_ipv4_host( const char *p, size_t n ){
+	size_t i; int dots = 0, digits = 0;
+	for( i = 0; i < n; i++ ){
+		char ch = p[i];
+		if( ch >= '0' && ch <= '9' ){ digits++; continue; }
+		if( ch == '.' ){ dots++; continue; }
+		if( ch == '/' || ch == ':' || ch == '"' || ch == '\'' || ch == '<' || ch == '>' || ch == ' ' || ch == '\r' || ch == '\n' || ch == '?' ) break;
+		return 0;
+	}
+	return ( dots == 3 && digits >= 4 );
+}
+static inline int em_bad_link( const char *p, size_t n ){
+	static const char *kw[] = { "login", "logon", "signin", "sign-in", "verify", "password", "/owa", "webmail", "sso", "/auth", "account" };
+	size_t i, j, k, e;
+	for( i = 0; i + 8 <= n; i++ ){
+		if( p[i] != 'h' && p[i] != 'H' ) continue;
+		if( em_ci( p + i, n - i, "http://" ) ) j = i + 7;
+		else if( em_ci( p + i, n - i, "https://" ) ) j = i + 8;
+		else continue;
+		if( em_is_ipv4_host( p + j, n - j ) ) return 1;
+		for( e = j; e < n && p[e] != ' ' && p[e] != '"' && p[e] != '\'' && p[e] != '<' && p[e] != '>' && p[e] != '\r' && p[e] != '\n'; e++ );
+		for( k = 0; k < sizeof kw / sizeof kw[0]; k++ ){
+			size_t m = strlen( kw[k] ), x;
+			for( x = j; x + m <= e; x++ ) if( em_ci( p + x, e - x, kw[k] ) ) return 1;
+		}
+	}
+	return 0;
+}
+static inline int em_int_phish( const void *payload, double len, const void *src, const void *dst, double sport, const void *tv ){
+	const char *p = (const char *) payload;
+	const struct timeval *now = (const struct timeval *) tv;
+	size_t n = (size_t) len, i;
+	unsigned int c, s, port, h;
+	struct em_ip_sess *e;
+	if( p == NULL || src == NULL || dst == NULL || now == NULL || n < 6 ) return 0;
+	c = em_ip4( src ); s = em_ip4( dst ); port = (unsigned int) sport;
+	h = ( c * 2654435761u ^ s * 40503u ^ port * 97u ) % IP_SLOTS;
+	e = &em_ip_tab[h];
+	if( e->used && ( e->c != c || e->s != s || e->port != port || now->tv_sec - e->t > IP_TTL ) ) e->used = 0;
+	for( i = 0; i < n; i++ ){
+		if( i != 0 && p[i - 1] != '\n' ) continue;
+		if( em_ci( p + i, n - i, "mail from:" ) ){
+			e->c = c; e->s = s; e->port = port; e->t = now->tv_sec; e->used = 1;
+			e->dom = em_dom_hash( p + i + 10, n - i - 10 ); e->internal = 0; e->fired = 0;
+		} else if( e->used && em_ci( p + i, n - i, "rcpt to:" ) ){
+			unsigned int d = em_dom_hash( p + i + 8, n - i - 8 );
+			if( d != 0 && d == e->dom ) e->internal = 1;
+		}
+	}
+	if( ! e->used || ! e->internal || e->fired ) return 0;
+	if( em_bad_link( p, n ) ){ e->fired = 1; return 1; }
+	return 0;
+}
+]]></embedded_functions>
+</beginning>

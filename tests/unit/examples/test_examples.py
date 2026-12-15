@@ -1,6 +1,7 @@
 """The examples (plan T5.1, #28; the WebSocket example, #40; the OCPP 1.6-J
 example, #41; the Modbus/TCP example, #183; the S7comm extension example,
-#184; the MQTT extension example, #185), without an SDK.
+#184; the MQTT extension example, #185; the batch-3 examples, #178-#181),
+without an SDK.
 
 Every example model of the corpus (``kind: example`` in
 ``tests/corpus/index.yaml``: the Java tool's ``plugins/<name>_plugin``, removed
@@ -87,7 +88,19 @@ def _example_models() -> list[str]:
 #: The ports: the example models of the corpus.
 PORTS = _example_models()
 #: The examples that are not ports (no corpus model): written with mmt-plugin init.
-NEW = ["modbus", "mqtt_ext", "ocpp", "s7comm_ext", "websocket"]
+NEW = [
+    "dcerpc",
+    "dns_answers",
+    "ldap",
+    "modbus",
+    "mqtt_ext",
+    "ocpp",
+    "s7comm_ext",
+    "smtp",
+    "snmp",
+    "tftp",
+    "websocket",
+]
 #: Every example.
 NAMES = sorted(PORTS + NEW)
 

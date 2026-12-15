@@ -1,7 +1,8 @@
 """The examples (plan T5.1, #28: "CI builds and tests every ported
 example"; the WebSocket example, #40; the OCPP 1.6-J example, #41; the
 Modbus/TCP example, #183; the S7comm extension example, #184; the MQTT
-extension example, #185) against a real mmt-dpi SDK.
+extension example, #185; the batch-3 examples, #178-#181) against a real
+mmt-dpi SDK.
 
 Each ``examples/<name>/`` project is copied, without its ``build/``, to a
 temporary directory, then: ``validate --sdk`` passes, with its parents
@@ -61,18 +62,33 @@ REPO = Path(__file__).resolve().parents[3]
 EXAMPLES = REPO / "examples"
 NAMES = sorted(p.parent.name for p in EXAMPLES.glob("*/plugin.yaml"))
 
-#: The examples that declare no parent (examples/README.md, "The ports").
-NO_PARENT = {"cotp", "ethernet", "mqtt_ext", "s7com", "s7comm_ext", "topo_ind_sch"}
+#: The examples that declare no parent (examples/README.md, "The ports";
+#: dns_answers extends mmt-dpi's dns instead, "US26 batch 3", and mqtt_ext
+#: and s7comm_ext extend mmt-dpi's mqtt and s7comm).
+NO_PARENT = {
+    "cotp",
+    "dns_answers",
+    "ethernet",
+    "mqtt_ext",
+    "s7com",
+    "s7comm_ext",
+    "topo_ind_sch",
+}
 PARENTED = sorted(set(NAMES) - NO_PARENT)
 #: The examples whose parent hook (src/<label>_impl.c) attaches the protocol,
 #: and another parent for it: the frame's never reaches the function there.
 #: OCPP's hook also attaches it under websocket_example (#96), with the
 #: deferred call: ``DEFERRED`` breaks that one.
 HOOKED = {
+    "dcerpc": ("PROTO_TCP", "PROTO_UDP"),
+    "ldap": ("PROTO_TCP", "PROTO_UDP"),
     "modbus": ("PROTO_TCP", "PROTO_UDP"),
     "mongodb": ("PROTO_TCP", "PROTO_UDP"),
     "tcp": ("PROTO_IP", "PROTO_IPV6"),
     "ocpp": ("PROTO_TCP", "PROTO_UDP"),
+    "smtp": ("PROTO_TCP", "PROTO_UDP"),
+    "snmp": ("PROTO_UDP", "PROTO_TCP"),
+    "tftp": ("PROTO_UDP", "PROTO_TCP"),
     "tpkt": ("PROTO_TCP", "PROTO_UDP"),
     "websocket": ("PROTO_TCP", "PROTO_UDP"),
 }
@@ -188,7 +204,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 21
+    assert len(NAMES) == 27
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS
@@ -359,7 +375,8 @@ def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
     assert [p for p in failed if "session" not in p] == failed[:1], doc["result"]["packets"]
     assert "through" in failed[0], doc["result"]["packets"]
     sessions = [p for p in failed if "session" in p]
-    assert bool(sessions) == (project.name in ("modbus", "websocket", "ocpp")), failed
+    has_sessions = project.name in ("dcerpc", "modbus", "ocpp", "smtp", "websocket")
+    assert bool(sessions) == has_sessions, failed
     for session in sessions:
         # Its packets of the plugin's are not classified any more.
         assert {(f["attribute"], f["actual"]) for f in session["failures"]} == {

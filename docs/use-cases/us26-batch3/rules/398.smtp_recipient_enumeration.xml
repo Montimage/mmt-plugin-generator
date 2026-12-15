@@ -1,0 +1,97 @@
+<beginning>
+<!-- Attack: Email address validation (T1589.002): a verifier such as bulk-email-verifier or the SMTP check of theHarvester connects to the target's mail server and probes candidate mailboxes with RCPT TO (or VRFY/EXPN), aborting each transaction with RSET before DATA, and reads the 250 or 550 answer to learn which addresses exist.
+     Signal: SMTP on one client to server pair: either 3 recipient rejections from the server (reply 550, 551 or 553 with enhanced code 5.1.x, user-unknown text or the RFC 5321 text "mailbox unavailable") or 5 probes that never reach DATA (RCPT TO recipients abandoned by RSET or QUIT, plus each VRFY or EXPN command) within 60 s. Distinctive because a real sender delivers what it addresses: it reaches DATA after its RCPTs and rarely hits several unknown users in a minute.
+     Strength: threshold
+     Sources: https://attack.mitre.org/techniques/T1589/002/ (enumerating email addresses by probing services that reveal valid users); https://nmap.org/nsedoc/scripts/smtp-enum-users.html (RCPT TO, VRFY and EXPN user enumeration); https://www.rfc-editor.org/rfc/rfc3463.txt (X.1.1 bad destination mailbox); detection: https://attack.mitre.org/techniques/T1589/002/ (DET0814: monitor network traffic for probing of email addresses)
+     References: ATT&CK T1589.002; CAPEC none found; CVE none found
+     Thresholds: 3 rejections or 5 abandoned probes per (server, client) in a 60 s tumbling window from the first event, one alert per pair and window (MMT_SEC_SMTPENUM_REJECTS, MMT_SEC_SMTPENUM_PROBES). The lab verifier gave 5 rejections and 10 abandoned probes in 1.6 s.
+     Fields: rewritten for mmt-plugin-generator #178 on the smtp_example plugin (SMTP_EXAMPLE, id 994): is_client, command and rcpt_count (client segments), reply_code, enhanced_status and reply_text (server segments) replace the line scan of tcp.p_payload; #is_exist keeps the command-only and reply-only fields out of mmt-security's attribute filter, so one event sees both directions. The embedded function keeps only the per-(server, client) window counters. A segment reports its first command and its first reply (and the count of RCPTs): a pipelined segment with several rejections counts one. Needs mmtp_smtp_example.so in the MMT-DPI plugin directory and mmt-security's mmt_dpi.h regenerated with it (make gen_dpi, then rebuild compile_rule and mmt_sec_standalone).
+     Evidence: lab/shared/G2 smtp-delivery email-enum.pcap (reimplementation of the RCPT verify against real Postfix, lab capture); benign: smtp-delivery benign-mail.pcap, internal-phish, phish-attachment, email-bomb (accepted deliveries) and the cyberlab benign-noise set. Same per-trace verdicts as the batch-3 rule 398 on all 57 batch-3 traces. -->
+<property value="THEN" delay_units="s" delay_min="0" delay_max="0" property_id="398" type_property="ATTACK"
+    description="SMTP mailbox enumeration (T1589.002): a client drew 3 recipient rejections or made 5 recipient probes without DATA within 60 s">
+    <event value="COMPUTE" event_id="1"
+        description="SMTP packet that completes the rejection or abandoned-probe threshold for its client and server"
+        boolean_expression="((((#is_exist(SMTP_EXAMPLE.command) == true)||(#is_exist(SMTP_EXAMPLE.rcpt_count) == true)||(#is_exist(SMTP_EXAMPLE.reply_code) == true)||(#is_exist(SMTP_EXAMPLE.enhanced_status) == true)||(#is_exist(SMTP_EXAMPLE.reply_text) == true)))&amp;&amp;(#em_smtp_enum( SMTP_EXAMPLE.is_client, SMTP_EXAMPLE.command, SMTP_EXAMPLE.rcpt_count, SMTP_EXAMPLE.reply_code, SMTP_EXAMPLE.enhanced_status, SMTP_EXAMPLE.reply_text, ip.src, ip.dst, meta.utime ) == 1))"/>
+    <event value="COMPUTE" event_id="2"
+        description="addresses"
+        boolean_expression="(ip.src != ip.dst)"/>
+</property>
+<embedded_functions><![CDATA[
+#include <ctype.h>
+#define SE_SLOTS 4096
+#define SE_WAYS 4
+#define SE_WIN 60
+static inline unsigned int em_ip4( const void *p ){
+	const unsigned char *d = (const unsigned char *) p;
+	unsigned int a = d[0];
+	a = a * 256u + d[1];
+	a = a * 256u + d[2];
+	return a * 256u + d[3];
+}
+static unsigned int se_need_rej = 3, se_need_probe = 5;
+void on_load(){
+	const char *v = getenv( "MMT_SEC_SMTPENUM_REJECTS" );
+	if( v != NULL && atoi( v ) > 0 ) se_need_rej = (unsigned int) atoi( v );
+	v = getenv( "MMT_SEC_SMTPENUM_PROBES" );
+	if( v != NULL && atoi( v ) > 0 ) se_need_probe = (unsigned int) atoi( v );
+}
+/* one slot per (server, client) pair, 4-way hashed, tumbling window SE_WIN s from its first event */
+struct em_se_slot { unsigned int s, c; long t0; unsigned int rej, probes, pending; int fired, used; };
+static struct em_se_slot em_se_tab[SE_SLOTS];
+static inline struct em_se_slot *em_se_get( unsigned int s, unsigned int c, long now ){
+	unsigned int h = ( s * 2654435761u ^ c * 40503u ) % SE_SLOTS, w;
+	struct em_se_slot *x;
+	for( w = 0; w < SE_WAYS; w++ ){
+		x = &em_se_tab[ ( h + w ) % SE_SLOTS ];
+		if( x->used && x->s == s && x->c == c ){
+			if( now - x->t0 >= SE_WIN ){ x->t0 = now; x->rej = 0; x->probes = 0; x->fired = 0; }
+			return x;
+		}
+	}
+	for( w = 0; w < SE_WAYS; w++ ){
+		x = &em_se_tab[ ( h + w ) % SE_SLOTS ];
+		if( ! x->used || now - x->t0 >= SE_WIN ) break;
+	}
+	if( w == SE_WAYS ) x = &em_se_tab[h];
+	x->used = 1; x->s = s; x->c = c; x->t0 = now; x->rej = 0; x->probes = 0; x->pending = 0; x->fired = 0;
+	return x;
+}
+/* a case-insensitive substring of the reply text */
+static inline int em_has( const char *t, const char *lit ){
+	size_t i, j, n, m = strlen( lit );
+	if( t == NULL ) return 0;
+	n = strlen( t );
+	for( i = 0; i + m <= n; i++ ){
+		for( j = 0; j < m && tolower( (unsigned char) t[i + j] ) == lit[j]; j++ );
+		if( j == m ) return 1;
+	}
+	return 0;
+}
+/* A recipient rejection (RFC 5321 550, 551, 553; RFC 3463 X.1.x bad destination mailbox, or user-unknown wording). */
+static inline int em_rejected( double code, const char *enhanced, const char *text ){
+	if( code != 550 && code != 551 && code != 553 ) return 0;
+	if( enhanced != NULL && strncmp( enhanced, "5.1.", 4 ) == 0 ) return 1;
+	return em_has( text, "unknown" ) || em_has( text, "no such" ) || em_has( text, "not found" ) || em_has( text, "does not exist" ) || em_has( text, "mailbox unavailable" );
+}
+/* SMTP_EXAMPLE fields of one segment: the client's first command and its RCPT count, or the server's first reply. */
+static inline int em_smtp_enum( double is_client, const char *command, double rcpt_count, double reply_code, const char *enhanced, const char *text, const void *src, const void *dst, const void *tv ){
+	const struct timeval *now = (const struct timeval *) tv;
+	struct em_se_slot *e;
+	if( src == NULL || dst == NULL || now == NULL ) return 0;
+	if( is_client == 0 ){
+		if( reply_code == 0 ) return 0;
+		e = em_se_get( em_ip4( src ), em_ip4( dst ), now->tv_sec );
+		if( em_rejected( reply_code, enhanced, text ) ) e->rej++;
+	} else {
+		if( command == NULL || command[0] == '\0' ) return 0;
+		e = em_se_get( em_ip4( dst ), em_ip4( src ), now->tv_sec );
+		if( strcmp( command, "RCPT" ) == 0 ) e->pending += (unsigned int) rcpt_count;
+		else if( strcmp( command, "DATA" ) == 0 || strcmp( command, "BDAT" ) == 0 ) e->pending = 0;
+		else if( strcmp( command, "RSET" ) == 0 || strcmp( command, "QUIT" ) == 0 ){ e->probes += e->pending; e->pending = 0; }
+		else if( strcmp( command, "VRFY" ) == 0 || strcmp( command, "EXPN" ) == 0 ) e->probes++;
+	}
+	if( ! e->fired && ( e->rej >= se_need_rej || e->probes >= se_need_probe ) ){ e->fired = 1; return 1; }
+	return 0;
+}
+]]></embedded_functions>
+</beginning>

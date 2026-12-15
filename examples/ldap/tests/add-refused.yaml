@@ -1,0 +1,90 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/add-refused"
+model: "ldap"
+summary: "An addResponse, unwillingToPerform (53): Samba refuses an nTDSDSA object"
+bytes:
+  - "30 81 cf 02 01 03 69 81 c9 0a 01 35 04 00 04 81"
+  - "c1 30 30 30 30 32 30 33 35 3a 20 6f 62 6a 65 63"
+  - "74 63 6c 61 73 73 3a 20 6f 62 6a 65 63 74 20 63"
+  - "6c 61 73 73 20 27 6e 54 44 53 44 53 41 27 20 69"
+  - "73 20 73 79 73 74 65 6d 2d 6f 6e 6c 79 2c 20 72"
+  - "65 6a 65 63 74 69 6e 67 20 63 72 65 61 74 69 6f"
+  - "6e 20 6f 66 20 27 43 4e 3d 4e 54 44 53 20 53 65"
+  - "74 74 69 6e 67 73 2c 43 4e 3d 52 4f 47 55 45 44"
+  - "43 2c 43 4e 3d 53 65 72 76 65 72 73 2c 43 4e 3d"
+  - "44 65 66 61 75 6c 74 2d 46 69 72 73 74 2d 53 69"
+  - "74 65 2d 4e 61 6d 65 2c 43 4e 3d 53 69 74 65 73"
+  - "2c 43 4e 3d 43 6f 6e 66 69 67 75 72 61 74 69 6f"
+  - "6e 2c 44 43 3d 6c 61 62 2c 44 43 3d 74 65 73 74"
+  - "27 21"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/dcshadow.pcap (sha256 4bcffcffa8697dcf80c660506d468931f9fecf7c6045d9b17ea50351bc736cee, real ldapsearch/impacket against Samba 4.19.5 AD DC), frame 30: the TCP payload, port 389 to 45196"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "a response (from port 389): the server's"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 5
+      length: 1
+      value: 3
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 3"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 9
+      source: "RFC 4511 section 4.2: protocolOp tag 0x69, [APPLICATION 9] addResponse; tshark ldap.protocolOp 9"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addResponse"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not in an addResponse"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "not in an addResponse"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addResponse"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addResponse"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in an addResponse"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      offset: 11
+      length: 1
+      value: 53
+      source: "RFC 4511 section 4.1.9 and appendix A: resultCode 53 unwillingToPerform; tshark ldap.resultCode 53"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 210
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

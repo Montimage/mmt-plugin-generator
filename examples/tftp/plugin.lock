@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.10.2",
+  "model": {
+    "format": "yaml",
+    "sha256": "9184a2f46629082c9e5b348ffd63f74e406cafd581e7a6b880ae66a00048dcae"
+  },
+  "files": [
+    {
+      "path": "generated/tftp_example_mmt_plugin.c",
+      "sha256": "7789253e4828a952f9c2b1ab60e2b3a82bfa5588e223fb21dacd6658df8f1284"
+    },
+    {
+      "path": "generated/tftp_example_mmt_plugin.h",
+      "sha256": "3401184f8ee5503592c49e6a98a1a3ff4acdaac4777624e432c26876b767c4c1"
+    }
+  ]
+}

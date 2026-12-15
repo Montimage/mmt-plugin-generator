@@ -1,0 +1,72 @@
+# Packet test of the tftp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "tftp/data-config"
+model: "tftp"
+summary: "The one DATA block of the configuration transfer (fewer than 512 bytes: the last)"
+bytes:
+  - "00 03 00 01 21 20 6c 61 62 20 73 77 69 74 63 68"
+  - "20 73 74 61 72 74 75 70 2d 63 6f 6e 66 69 67 20"
+  - "28 62 65 6e 69 67 6e 29 0d 0a 68 6f 73 74 6e 61"
+  - "6d 65 20 6c 61 62 2d 73 77 31 0d 0a 69 6e 74 65"
+  - "72 66 61 63 65 20 56 6c 61 6e 31 0d 0a 20 69 70"
+  - "20 61 64 64 72 65 73 73 20 31 39 38 2e 35 31 2e"
+  - "31 30 30 2e 31 34 30 20 32 35 35 2e 32 35 35 2e"
+  - "32 35 35 2e 32 32 34 0d 0a 65 6e 64 0d 0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G4/traces/attack-us26-b3-g4-tftp/tftp-config.pcap (sha256 8bf06f95987897d13d2a851739278a396e51fab2136e84f2415ac833c7511928, real tftp-hpa 5.2), frame 7: the UDP payload, from the server's transfer port 33299 to the client's 34077"
+expect:
+  protocol: "TFTP_EXAMPLE"
+  proto_id: 995
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "opcode"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 3
+      source: "RFC 1350 section 5: opcode 3 (DATA)"
+    - name: "filename"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "only a request has a file name"
+    - name: "extension"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "only a request has a file name"
+    - name: "mode"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "only a request has a mode"
+    - name: "option_count"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "only a request or an OACK has options"
+    - name: "block"
+      type: "MMT_U16_DATA"
+      offset: 2
+      length: 2
+      value: 1
+      source: "RFC 1350 section 5: block number 1, the first"
+    - name: "data_len"
+      type: "MMT_U16_DATA"
+      offset: 4
+      length: 122
+      value: 122
+      source: "RFC 1350 section 5: the 122 data bytes after the block number"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "error_msg"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "is_request"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 2
+      value: 0
+      source: "opcode 3 is not a request"

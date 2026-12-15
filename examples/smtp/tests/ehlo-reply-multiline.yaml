@@ -1,0 +1,106 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/ehlo-reply-multiline"
+model: "smtp"
+summary: "The multi-line 250 reply to EHLO, listing 10 extensions: one reply"
+bytes:
+  - "32 35 30 2d 6d 61 69 6c 2e 6c 61 62 2e 74 65 73"
+  - "74 0d 0a 32 35 30 2d 50 49 50 45 4c 49 4e 49 4e"
+  - "47 0d 0a 32 35 30 2d 53 49 5a 45 20 31 30 32 34"
+  - "30 30 30 30 0d 0a 32 35 30 2d 56 52 46 59 0d 0a"
+  - "32 35 30 2d 45 54 52 4e 0d 0a 32 35 30 2d 53 54"
+  - "41 52 54 54 4c 53 0d 0a 32 35 30 2d 45 4e 48 41"
+  - "4e 43 45 44 53 54 41 54 55 53 43 4f 44 45 53 0d"
+  - "0a 32 35 30 2d 38 42 49 54 4d 49 4d 45 0d 0a 32"
+  - "35 30 2d 44 53 4e 0d 0a 32 35 30 2d 53 4d 54 50"
+  - "55 54 46 38 0d 0a 32 35 30 20 43 48 55 4e 4b 49"
+  - "4e 47 0d 0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G2/traces/smtp-delivery/benign-mail.pcap (sha256 06113223183bb14d9efbb9ed00e8e3664af34b83e20087051a165390a7d3ac0f, real Postfix and swaks), frame 8: the TCP payload, port 25 to 50318"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 3
+      value: 0
+      source: "a reply, from the server"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a reply carries no command"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "no command"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no command"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no command"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no command"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no command"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 3
+      value: 250
+      source: "RFC 5321 section 4.1.1.1: 250 to EHLO; tshark smtp.response.code 250"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "RFC 3463: the first line does not start with class.subject.detail"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      offset: 4
+      length: 13
+      value: "6d 61 69 6c 2e 6c 61 62 2e 74 65 73 74"
+      text: "mail.lab.test"
+      source: "RFC 5321 section 4.2.1: the first line's text, after \"250-\""
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a packet parsed alone has no command waiting (the session tests of the plugin cover reply_to)"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 164
+      value: 1
+      source: "RFC 5321 section 4.2.1: lines with \"250-\" continue one reply, which ends at \"250 CHUNKING\""
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "server segment"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 3
+      value: 0
+      source: "no STARTTLS (RFC 3207)"

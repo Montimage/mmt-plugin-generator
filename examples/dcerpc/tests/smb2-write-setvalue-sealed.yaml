@@ -1,0 +1,123 @@
+# Packet test of the dcerpc_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "dcerpc/smb2-write-setvalue-sealed"
+model: "dcerpc"
+summary: "A sealed BaseRegSetValue request (opnum 22, rule 382's attack) in an SMB2 WRITE"
+bytes:
+  - "00 00 01 10 fe 53 4d 42 40 00 01 00 00 00 00 00"
+  - "09 00 7f 00 08 00 00 00 00 00 00 00 3a 00 00 00"
+  - "00 00 00 00 00 00 00 00 b6 cf 08 f8 4e 31 3f e1"
+  - "00 00 00 00 1c 30 47 3c cd af 33 f5 6c e7 e6 c0"
+  - "9b 4d 56 5c 31 00 70 00 a0 00 00 00 00 00 00 00"
+  - "00 00 00 00 0d df 3e e8 00 00 00 00 1d ed b8 03"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 00 00 05 00 00 03 10 00 00 00 a0 00 10 00"
+  - "04 00 00 00 70 00 00 00 00 00 16 00 33 54 65 7a"
+  - "89 68 17 45 58 d4 4c 1f db 7c 70 ed 3b 69 25 fe"
+  - "5f 02 0a 6f 28 06 0a d7 da 90 76 5b 62 b2 e4 09"
+  - "58 c0 9c e3 c9 f3 6a dd 20 40 8a bd 79 c6 5e 20"
+  - "06 7d da 93 5f 1f 60 09 21 e2 91 4c 93 a6 d8 18"
+  - "f6 7d 1c fc b7 20 55 bc ce 8c e3 7b 04 42 8b 8f"
+  - "ac c2 30 42 07 b1 71 ba 25 81 d6 15 eb 4c 20 4e"
+  - "ba 5d 2f 0a 2f 4f 24 d8 f8 e3 b1 32 0a 06 00 00"
+  - "7f 35 01 00 01 00 00 00 62 c2 b1 f6 54 c5 81 d8"
+  - "02 00 00 00"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/winreg-modify.pcap (sha256 1821380090b8b67a31bf814ebd0571132cd75cee1eaa65fd34610ca5bbd871c7, real impacket 0.12.0 reg.py against a real Samba 4.19.5 AD DC), frame 118: the TCP payload, port 50014 to 445"
+expect:
+  protocol: "DCERPC_EXAMPLE"
+  proto_id: 997
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "transport"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 4
+      value: "73 6d 62 32"
+      text: "smb2"
+      source: "MS-SMB2 section 2.2.1: an SMB2 header (FE 'SMB') after a session message header (RFC 1002 section 4.3.1)"
+    - name: "pipe"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a packet read alone has not seen the pipe's SMB2 CREATE (the session tests check pipe)"
+    - name: "ptype"
+      type: "MMT_U8_DATA"
+      offset: 118
+      length: 1
+      value: 0
+      source: "C706 section 12.6.4: PTYPE 0 (request); tshark dcerpc.pkt_type 0"
+    - name: "flags"
+      type: "MMT_U8_DATA"
+      offset: 119
+      length: 1
+      value: 3
+      source: "C706 section 12.6.3.1: pfc_flags 0x03 (first and last fragment); tshark dcerpc.cn_flags"
+    - name: "first_frag"
+      type: "MMT_U8_DATA"
+      offset: 119
+      length: 1
+      value: 1
+      source: "pfc_flags bit 0x01, PFC_FIRST_FRAG (C706 section 12.6.3.1)"
+    - name: "call_id"
+      type: "MMT_U32_DATA"
+      offset: 128
+      length: 4
+      value: 4
+      source: "C706 section 12.6.3.1: call_id; tshark dcerpc.cn_call_id 4"
+    - name: "frag_length"
+      type: "MMT_U16_DATA"
+      offset: 124
+      length: 2
+      value: 160
+      source: "C706 section 12.6.3.1: frag_length (little-endian, drep 0x10); tshark dcerpc.cn_frag_len 160"
+    - name: "context_id"
+      type: "MMT_U16_DATA"
+      offset: 136
+      length: 2
+      value: 0
+      source: "C706 section 12.6.4.9 p_cont_id: 0; tshark dcerpc.cn_ctx_id 0"
+    - name: "opnum"
+      type: "MMT_U16_DATA"
+      offset: 138
+      length: 2
+      value: 22
+      source: "C706 section 12.6.4.9: opnum 22; tshark dcerpc.opnum 22"
+    - name: "interface_uuid"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a packet read alone has not seen the bind of its context (the session tests check it)"
+    - name: "interface_version"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no bind seen for its context"
+    - name: "interface_name"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no bind seen for its context"
+    - name: "auth_type"
+      type: "MMT_U8_DATA"
+      offset: 252
+      length: 1
+      value: 10
+      source: "C706 section 13.2.6.1 sec_trailer auth_type 10 (NTLMSSP, MS-RPCE section 2.2.1.1.7)"
+    - name: "auth_level"
+      type: "MMT_U8_DATA"
+      offset: 253
+      length: 1
+      value: 6
+      source: "sec_trailer auth_level 6 (packet privacy: the stub is sealed); tshark dcerpc.auth_level 6"
+    - name: "pdu_count"
+      type: "MMT_U16_DATA"
+      offset: 116
+      length: 160
+      value: 1
+      source: "one PDU in the segment"
+    - name: "smb2_encrypted"
+      type: "MMT_U8_DATA"
+      offset: 4
+      length: 4
+      value: 0
+      source: "MS-SMB2 section 2.2.1: FE 'SMB', not a transform header (FD 'SMB', section 2.2.41)"

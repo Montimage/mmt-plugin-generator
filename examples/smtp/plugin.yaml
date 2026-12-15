@@ -1,0 +1,55 @@
+# SMTP (RFC 5321) commands and replies, enhanced status codes (RFC 3463) and
+# the MIME attachments of a message (RFC 2045, RFC 2183), over TCP, written
+# for issue #178 with mmt-plugin init: mmt-dpi's own "smtp" exposes no field
+# (US26 batch 3: mmt-security rules 395, 396, 398 and 399 parsed
+# tcp.p_payload by hand). Every attribute is extracted by a hook
+# (src/smtp_example_impl.c): a session's state follows each direction as a
+# stream of lines (a command, a reply or a message line may span segments),
+# the commands waiting for their replies, the DATA and BDAT content and
+# STARTTLS. A segment reports the first command and the first reply that end
+# in it, and counts the rest.
+schema: 1
+protocol:
+  label: "smtp_example"
+  id: 994
+  session_context: true   # the session data hooks keep the per-direction state
+  encoding: network
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: tcp    # ports 25, 587 and 2525, either side: smtp_example_hook_register_parents
+attributes:
+  - name: is_client
+    type: MMT_U8_DATA         # 1: client to server (commands, message content); 0: server to client (replies)
+  - name: command
+    type: MMT_STRING_DATA     # the first command that ends in the segment, upper-cased ("MAIL", "RCPT", "VRFY")
+  - name: argument
+    type: MMT_BINARY_VAR_DATA # that command's text after the verb and a space, as sent (at most 1024 bytes)
+  - name: mail_from
+    type: MMT_STRING_DATA     # the reverse-path of the first MAIL FROM in the segment, without <> (empty for the null path)
+  - name: rcpt_to
+    type: MMT_STRING_DATA     # the forward-path of the first RCPT TO in the segment, without <>
+  - name: command_count
+    type: MMT_U16_DATA        # the commands that end in the segment
+  - name: rcpt_count
+    type: MMT_U16_DATA        # the RCPT commands among them
+  - name: reply_code
+    type: MMT_U16_DATA        # the first reply that ends in the segment: its 3-digit code
+  - name: enhanced_status
+    type: MMT_STRING_DATA     # its enhanced status code (RFC 3463), "5.1.1"; absent without one
+  - name: reply_text
+    type: MMT_STRING_DATA     # its first line's text after the code and the enhanced status, at most 63 bytes
+  - name: reply_to
+    type: MMT_STRING_DATA     # the command that reply answers ("RCPT"), in the order sent (pipelining); absent for the greeting
+  - name: reply_count
+    type: MMT_U16_DATA        # the replies that end in the segment (a multi-line reply counts once)
+  - name: in_data
+    type: MMT_U8_DATA         # 1: the segment carries message content (after DATA's 354, or a BDAT chunk)
+  - name: content_type
+    type: MMT_STRING_DATA     # message content: the Content-Type (lower-cased, without parameters) of the first MIME part that names a file, else the first Content-Type in the segment
+  - name: filename
+    type: MMT_STRING_DATA     # message content: the file name of the first MIME part that names one (Content-Disposition filename, else Content-Type name)
+  - name: attachment_count
+    type: MMT_U16_DATA        # message content: the MIME parts that name a file, whose headers end in the segment
+  - name: tls
+    type: MMT_U8_DATA         # 1: after a STARTTLS that the server accepted (220): the bytes are TLS, nothing else is read

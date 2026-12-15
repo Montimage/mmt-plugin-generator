@@ -1,0 +1,83 @@
+# Packet test of the tftp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "tftp/rrq-os-image"
+model: "tftp"
+summary: "A read request for a Cisco IOS image, octet mode (rule 437's attack)"
+through: "udp:dport=69"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "udp"
+  selector: "UDP destination port 69 (TFTP requests)"
+  source: "RFC 1350 section 4: a request goes to port 69"
+bytes:
+  - "00 01 63 32 39 36 30 78 2d 75 6e 69 76 65 72 73"
+  - "61 6c 6b 39 2d 6d 7a 2e 31 35 32 2d 37 2e 45 36"
+  - "2e 62 69 6e 00 6f 63 74 65 74 00"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G4/traces/attack-us26-b3-g4-tftp/tftp-os-image.pcap (sha256 53757fbeb203fdd8d95477ce1775853da2e60222397110bfd25e44e69337c12e, real tftp-hpa 5.2), frame 6: the UDP payload"
+expect:
+  protocol: "TFTP_EXAMPLE"
+  proto_id: 995
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "opcode"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "RFC 1350 section 5: opcode 1 (RRQ); tshark tftp.opcode 1"
+    - name: "filename"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 2
+      length: 34
+      value: "63 32 39 36 30 78 2d 75 6e 69 76 65 72 73 61 6c 6b 39 2d 6d 7a 2e 31 35 32 2d 37 2e 45 36 2e 62 69 6e"
+      text: "c2960x-universalk9-mz.152-7.E6.bin"
+      source: "RFC 1350 section 5: the file name before its NUL; tshark tftp.source_file"
+    - name: "extension"
+      type: "MMT_STRING_DATA"
+      offset: 33
+      length: 3
+      value: "62 69 6e"
+      text: "bin"
+      source: "the file name after its last dot, lower-cased (the plugin's definition; the name already is)"
+    - name: "mode"
+      type: "MMT_STRING_DATA"
+      offset: 37
+      length: 5
+      value: "6f 63 74 65 74"
+      text: "octet"
+      source: "RFC 1350 section 5: the mode after the file name's NUL; tshark tftp.type octet"
+    - name: "option_count"
+      type: "MMT_U8_DATA"
+      offset: 42
+      length: 1
+      value: 0
+      source: "RFC 2347 section 2: nothing after the mode's NUL (offset), so no option"
+    - name: "block"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "RFC 1350 section 5: a request has no block number"
+    - name: "data_len"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "not a DATA packet"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "error_msg"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not an ERROR packet"
+    - name: "is_request"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "opcode 1 is a request (RFC 1350 section 5)"

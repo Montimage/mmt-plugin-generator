@@ -1,0 +1,91 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/search-gpo-objectclass"
+model: "ldap"
+summary: "A wholeSubtree search for every groupPolicyContainer under CN=Policies (rule 384's attack)"
+bytes:
+  - "30 81 82 02 01 02 63 7d 04 24 43 4e 3d 50 6f 6c"
+  - "69 63 69 65 73 2c 43 4e 3d 53 79 73 74 65 6d 2c"
+  - "44 43 3d 6c 61 62 2c 44 43 3d 74 65 73 74 0a 01"
+  - "02 0a 01 00 02 01 00 02 01 00 01 01 00 a3 23 04"
+  - "0b 6f 62 6a 65 63 74 43 6c 61 73 73 04 14 67 72"
+  - "6f 75 70 50 6f 6c 69 63 79 43 6f 6e 74 61 69 6e"
+  - "65 72 30 21 04 02 63 6e 04 0b 64 69 73 70 6c 61"
+  - "79 4e 61 6d 65 04 0e 67 50 43 46 69 6c 65 53 79"
+  - "73 50 61 74 68"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/gpo-discovery.pcap (sha256 2d59ee6b13ca813f680f46789950f0caa1c073e46b14df7a793020bfe10298fb, real ldapsearch/impacket against Samba 4.19.5 AD DC), frame 27: the TCP payload, port 56888 to 389"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a request (to port 389): the client's (RFC 4511 section 4.1.1)"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 5
+      length: 1
+      value: 2
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 2"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 3
+      source: "RFC 4511 section 4.2: protocolOp tag 0x63, [APPLICATION 3] searchRequest; tshark ldap.protocolOp 3"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      offset: 10
+      length: 36
+      value: "43 4e 3d 50 6f 6c 69 63 69 65 73 2c 43 4e 3d 53 79 73 74 65 6d 2c 44 43 3d 6c 61 62 2c 44 43 3d 74 65 73 74"
+      text: "CN=Policies,CN=System,DC=lab,DC=test"
+      source: "RFC 4511 section 4.5.1.1: baseObject; tshark ldap.baseObject CN=Policies,CN=System,DC=lab,DC=test"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      offset: 48
+      length: 1
+      value: 2
+      source: "RFC 4511 section 4.5.1.2: scope 2 (wholeSubtree); tshark ldap.scope 2"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 61
+      length: 37
+      value: "28 6f 62 6a 65 63 74 43 6c 61 73 73 3d 67 72 6f 75 70 50 6f 6c 69 63 79 43 6f 6e 74 61 69 6e 65 72 29"
+      text: "(objectClass=groupPolicyContainer)"
+      source: "RFC 4511 section 4.5.1.7 filter written as RFC 4515 section 3; tshark -V: Filter: (objectClass=groupPolicyContainer)"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 133
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

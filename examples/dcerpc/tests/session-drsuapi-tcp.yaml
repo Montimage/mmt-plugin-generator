@@ -1,0 +1,119 @@
+# Session test of examples/dcerpc, the frames of one TCP connection of the
+# US26 batch-3 traces in order: its packets run in order, one TCP connection.
+# Format and rules: tests/corpus/README.md, Session files
+schema: 1
+id: "dcerpc/session-drsuapi-tcp"
+model: "dcerpc"
+summary: "DCShadow's DRSUAPI connection over TCP: bind, bind_ack, auth3, a sealed DRSReplicaAdd and the fault answering it, its interface from the bind and its opnum from the request"
+source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/dcshadow.pcap (sha256 4bcffcffa8697dcf80c660506d468931f9fecf7c6045d9b17ea50351bc736cee): every frame with a payload of the TCP connection 44132 to 49153 (frames 50, 52, 54, 56, 58), bytes as captured; values from C706 chapter 12 (PDU types, p_cont_id, opnum), MS-DRSR section 2.1 (the DRSUAPI UUID) and tshark (dcerpc.pkt_type, dcerpc.opnum, dcerpc.cn_bind_to_uuid); the layer's channel state, examples/README.md, US26 batch 3"
+session:
+  through: "tcp:dport=49153,sport=44132"
+  protocol: "DCERPC_EXAMPLE"
+  proto_id: 997
+  attributes:
+    - name: "pipe"
+      type: "MMT_STRING_DATA"
+    - name: "ptype"
+      type: "MMT_U8_DATA"
+    - name: "opnum"
+      type: "MMT_U16_DATA"
+    - name: "interface_name"
+      type: "MMT_STRING_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "frame 50: bind DRSUAPI (NTLMSSP negotiate)"
+    bytes:
+      - "05 00 0b 03 10 00 00 00 70 00 20 00 01 00 00 00"
+      - "b8 10 b8 10 00 00 00 00 01 00 00 00 00 00 01 00"
+      - "35 42 51 e3 06 4b d1 11 ab 04 00 c0 4f c2 dc d2"
+      - "04 00 00 00 04 5d 88 8a eb 1c c9 11 9f e8 08 00"
+      - "2b 10 48 60 02 00 00 00 0a 06 00 00 7f 35 01 00"
+      - "4e 54 4c 4d 53 53 50 00 01 00 00 00 35 82 88 e0"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "ptype"
+          value: 11
+        - name: "interface_name"
+          value: "64 72 73 75 61 70 69"
+          text: "drsuapi"
+  - from: "server"
+    text: "frame 52: bind_ack"
+    bytes:
+      - "05 00 0c 03 10 00 00 00 d2 00 8e 00 01 00 00 00"
+      - "b8 10 b8 10 da 4a 00 00 06 00 34 39 31 35 33 00"
+      - "01 00 00 00 00 00 00 00 04 5d 88 8a eb 1c c9 11"
+      - "9f e8 08 00 2b 10 48 60 02 00 00 00 0a 06 00 00"
+      - "7f 35 01 00 4e 54 4c 4d 53 53 50 00 02 00 00 00"
+      - "06 00 06 00 38 00 00 00 35 82 89 e2 5f ab d6 2d"
+      - "02 06 42 df 00 00 00 00 00 00 00 00 50 00 50 00"
+      - "3e 00 00 00 06 01 00 00 00 00 00 0f 4c 00 41 00"
+      - "42 00 02 00 06 00 4c 00 41 00 42 00 01 00 04 00"
+      - "44 00 43 00 04 00 10 00 6c 00 61 00 62 00 2e 00"
+      - "74 00 65 00 73 00 74 00 03 00 16 00 64 00 63 00"
+      - "2e 00 6c 00 61 00 62 00 2e 00 74 00 65 00 73 00"
+      - "74 00 07 00 08 00 da d8 10 08 5c 85 dd 01 00 00"
+      - "00 00"
+    expect:
+      attributes:
+        - name: "ptype"
+          value: 12
+  - from: "client"
+    text: "frame 54: auth3"
+    bytes:
+      - "05 00 10 03 10 00 00 00 40 01 24 01 01 00 00 00"
+      - "20 20 20 20 0a 06 00 00 7f 35 01 00 4e 54 4c 4d"
+      - "53 53 50 00 03 00 00 00 18 00 18 00 6a 00 00 00"
+      - "92 00 92 00 82 00 00 00 10 00 10 00 40 00 00 00"
+      - "1a 00 1a 00 50 00 00 00 00 00 00 00 6a 00 00 00"
+      - "10 00 10 00 14 01 00 00 35 82 88 e0 4c 00 41 00"
+      - "42 00 2e 00 54 00 45 00 53 00 54 00 41 00 64 00"
+      - "6d 00 69 00 6e 00 69 00 73 00 74 00 72 00 61 00"
+      - "74 00 6f 00 72 00 aa 02 26 51 d5 ff f6 76 d8 2f"
+      - "47 9f f2 82 44 6c 6a 69 30 63 42 50 41 45 da be"
+      - "fb 36 08 eb 51 4d 01 ce 0a 13 59 31 39 69 01 01"
+      - "00 00 00 00 00 00 da d8 10 08 5c 85 dd 01 6a 69"
+      - "30 63 42 50 41 45 00 00 00 00 02 00 06 00 4c 00"
+      - "41 00 42 00 01 00 04 00 44 00 43 00 04 00 10 00"
+      - "6c 00 61 00 62 00 2e 00 74 00 65 00 73 00 74 00"
+      - "03 00 16 00 64 00 63 00 2e 00 6c 00 61 00 62 00"
+      - "2e 00 74 00 65 00 73 00 74 00 07 00 08 00 da d8"
+      - "10 08 5c 85 dd 01 09 00 0e 00 63 00 69 00 66 00"
+      - "73 00 2f 00 44 00 43 00 00 00 00 00 00 00 00 00"
+      - "55 ff 29 b0 07 f2 71 8c 46 30 9b f3 e4 af 55 af"
+    expect:
+      attributes:
+        - name: "ptype"
+          value: 16
+  - from: "client"
+    text: "frame 56: request opnum 5 DRSReplicaAdd, sealed"
+    bytes:
+      - "05 00 00 03 10 00 00 00 48 00 10 00 02 00 00 00"
+      - "18 00 00 00 00 00 05 00 78 97 99 24 f2 96 b8 4c"
+      - "ae d5 56 22 7f e6 90 5f 39 c0 b8 7d b0 cb 3d 44"
+      - "0a 06 00 00 7f 35 01 00 01 00 00 00 4c 2a df bf"
+      - "2c d8 30 11 00 00 00 00"
+    expect:
+      attributes:
+        - name: "ptype"
+          value: 0
+        - name: "opnum"
+          value: 5
+        - name: "interface_name"
+          value: "64 72 73 75 61 70 69"
+          text: "drsuapi"
+  - from: "server"
+    text: "frame 58: fault to call 2"
+    bytes:
+      - "05 00 03 03 10 00 00 00 20 00 00 00 02 00 00 00"
+      - "18 00 00 00 00 00 00 00 f7 06 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "ptype"
+          value: 3
+        - name: "opnum"
+          value: 5
+        - name: "interface_name"
+          value: "64 72 73 75 61 70 69"
+          text: "drsuapi"

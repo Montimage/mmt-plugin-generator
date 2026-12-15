@@ -1,0 +1,111 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/ehlo"
+model: "smtp"
+summary: "The client's EHLO"
+through: "tcp:dport=25"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP destination port 25 (SMTP)"
+  source: "RFC 5321 section 4.5.4.2: the server listens on TCP port 25"
+bytes:
+  - "45 48 4c 4f 20 77 73 2d 61 6c 69 63 65 2e 6c 61"
+  - "62 2e 74 65 73 74 0d 0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G2/traces/smtp-delivery/benign-mail.pcap (sha256 06113223183bb14d9efbb9ed00e8e3664af34b83e20087051a165390a7d3ac0f, real Postfix and swaks), frame 6: the TCP payload, port 50318 to 25"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "RFC 5321 section 4.1.1.1: EHLO is a client command"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 4
+      value: "45 48 4c 4f"
+      text: "EHLO"
+      source: "RFC 5321 section 4.1.1.1; tshark smtp.req.command EHLO"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 5
+      length: 17
+      value: "77 73 2d 61 6c 69 63 65 2e 6c 61 62 2e 74 65 73 74"
+      text: "ws-alice.lab.test"
+      source: "RFC 5321 section 4.1.1.1: the domain after the verb and a space; tshark smtp.req.parameter"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not a MAIL command"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not an RCPT command"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 24
+      value: 1
+      source: "one command line"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 24
+      value: 0
+      source: "no RCPT command"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "a client segment carries no reply"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 24
+      value: 0
+      source: "a command, not message content"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 0
+      source: "no STARTTLS (RFC 3207)"

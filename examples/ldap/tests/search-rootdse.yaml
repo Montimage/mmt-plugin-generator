@@ -1,0 +1,88 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/search-rootdse"
+model: "ldap"
+summary: "A baseObject search of the root DSE (empty DN), present filter"
+bytes:
+  - "30 81 87 02 01 01 63 81 81 04 00 0a 01 00 0a 01"
+  - "00 02 01 00 02 02 01 2c 01 01 00 87 0b 6f 62 6a"
+  - "65 63 74 43 6c 61 73 73 30 60 04 17 72 6f 6f 74"
+  - "44 6f 6d 61 69 6e 4e 61 6d 69 6e 67 43 6f 6e 74"
+  - "65 78 74 04 1a 63 6f 6e 66 69 67 75 72 61 74 69"
+  - "6f 6e 4e 61 6d 69 6e 67 43 6f 6e 74 65 78 74 04"
+  - "13 73 63 68 65 6d 61 4e 61 6d 69 6e 67 43 6f 6e"
+  - "74 65 78 74 04 14 64 65 66 61 75 6c 74 4e 61 6d"
+  - "69 6e 67 43 6f 6e 74 65 78 74"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/benign.pcap (sha256 166bd42243e206124f45be4754630c76a9fc063ac4bda26c3b32dc6d5e4bd0bd, real ldapsearch/impacket against Samba 4.19.5 AD DC), frame 150: the TCP payload, port 46112 to 389"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a request (to port 389): the client's (RFC 4511 section 4.1.1)"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 5
+      length: 1
+      value: 1
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 1"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 3
+      source: "RFC 4511 section 4.2: protocolOp tag 0x63, [APPLICATION 3] searchRequest; tshark ldap.protocolOp 3"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "RFC 4511 section 4.5.1.1: the baseObject is empty (the root DSE); the plugin reports an empty DN as absent"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      offset: 13
+      length: 1
+      value: 0
+      source: "RFC 4511 section 4.5.1.2: scope 0 (baseObject); tshark ldap.scope 0"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      offset: 27
+      length: 13
+      value: "28 6f 62 6a 65 63 74 43 6c 61 73 73 3d 2a 29"
+      text: "(objectClass=*)"
+      source: "RFC 4511 section 4.5.1.7 filter written as RFC 4515 section 3; tshark -V: Filter: (objectClass=*)"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not in a searchRequest"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 138
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

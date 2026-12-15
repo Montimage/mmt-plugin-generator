@@ -1,0 +1,117 @@
+# Packet test of the dcerpc_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "dcerpc/bind-drsuapi"
+model: "dcerpc"
+summary: "A bind to DRSUAPI (MS-DRSR) with an NTLMSSP verifier, on the endpoint the mapper handed out"
+bytes:
+  - "05 00 0b 03 10 00 00 00 70 00 20 00 01 00 00 00"
+  - "b8 10 b8 10 00 00 00 00 01 00 00 00 00 00 01 00"
+  - "35 42 51 e3 06 4b d1 11 ab 04 00 c0 4f c2 dc d2"
+  - "04 00 00 00 04 5d 88 8a eb 1c c9 11 9f e8 08 00"
+  - "2b 10 48 60 02 00 00 00 0a 06 00 00 7f 35 01 00"
+  - "4e 54 4c 4d 53 53 50 00 01 00 00 00 35 82 88 e0"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G1/traces/samba-ad/dcshadow.pcap (sha256 4bcffcffa8697dcf80c660506d468931f9fecf7c6045d9b17ea50351bc736cee, a reimplementation of the mimikatz DCShadow wire markers against a real Samba 4.19.5 AD DC), frame 50: the TCP payload, port 44132 to 49153"
+expect:
+  protocol: "DCERPC_EXAMPLE"
+  proto_id: 997
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "transport"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "74 63 70"
+      text: "tcp"
+      source: "C706 section 12.6.3.1: the bytes start with a PDU (rpc_vers 5)"
+    - name: "pipe"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a packet read alone has not seen the pipe's SMB2 CREATE (the session tests check pipe)"
+    - name: "ptype"
+      type: "MMT_U8_DATA"
+      offset: 2
+      length: 1
+      value: 11
+      source: "C706 section 12.6.4: PTYPE 11 (bind); tshark dcerpc.pkt_type 11"
+    - name: "flags"
+      type: "MMT_U8_DATA"
+      offset: 3
+      length: 1
+      value: 3
+      source: "C706 section 12.6.3.1: pfc_flags 0x03 (first and last fragment); tshark dcerpc.cn_flags"
+    - name: "first_frag"
+      type: "MMT_U8_DATA"
+      offset: 3
+      length: 1
+      value: 1
+      source: "pfc_flags bit 0x01, PFC_FIRST_FRAG (C706 section 12.6.3.1)"
+    - name: "call_id"
+      type: "MMT_U32_DATA"
+      offset: 12
+      length: 4
+      value: 1
+      source: "C706 section 12.6.3.1: call_id; tshark dcerpc.cn_call_id 1"
+    - name: "frag_length"
+      type: "MMT_U16_DATA"
+      offset: 8
+      length: 2
+      value: 112
+      source: "C706 section 12.6.3.1: frag_length (little-endian, drep 0x10); tshark dcerpc.cn_frag_len 112"
+    - name: "context_id"
+      type: "MMT_U16_DATA"
+      offset: 28
+      length: 2
+      value: 0
+      source: "C706 section 12.6.4.3 p_cont_elem_t: 0; tshark dcerpc.cn_ctx_id 0"
+    - name: "opnum"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "only a request carries an opnum; a packet read alone has no request to match a response with"
+    - name: "interface_uuid"
+      type: "MMT_STRING_DATA"
+      offset: 32
+      length: 16
+      value: "65 33 35 31 34 32 33 35 2d 34 62 30 36 2d 31 31 64 31 2d 61 62 30 34 2d 30 30 63 30 34 66 63 32 64 63 64 32"
+      text: "e3514235-4b06-11d1-ab04-00c04fc2dcd2"
+      source: "C706 section 12.6.3.1 p_syntax_id_t: the abstract syntax UUID as RFC 4122 text (first three fields little-endian, drep 0x10); tshark dcerpc.cn_bind_to_uuid e3514235-4b06-11d1-ab04-00c04fc2dcd2"
+    - name: "interface_version"
+      type: "MMT_STRING_DATA"
+      offset: 48
+      length: 4
+      value: "34 2e 30"
+      text: "4.0"
+      source: "p_syntax_id_t if_version: major 4, minor 0; tshark dcerpc.cn_bind_if_ver"
+    - name: "interface_name"
+      type: "MMT_STRING_DATA"
+      offset: 32
+      length: 16
+      value: "64 72 73 75 61 70 69"
+      text: "drsuapi"
+      source: "the interface's name: MS-DRSR section 2.1"
+    - name: "auth_type"
+      type: "MMT_U8_DATA"
+      offset: 72
+      length: 1
+      value: 10
+      source: "C706 section 13.2.6.1 sec_trailer auth_type 10 (NTLMSSP, MS-RPCE section 2.2.1.1.7)"
+    - name: "auth_level"
+      type: "MMT_U8_DATA"
+      offset: 73
+      length: 1
+      value: 6
+      source: "sec_trailer auth_level 6 (packet privacy: the stub is sealed); tshark dcerpc.auth_level 6"
+    - name: "pdu_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 112
+      value: 1
+      source: "one PDU in the segment"
+    - name: "smb2_encrypted"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not SMB2"

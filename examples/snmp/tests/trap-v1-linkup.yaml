@@ -1,0 +1,76 @@
+# Packet test of the snmp_example plugin, issue #179.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "snmp/trap-v1-linkup"
+model: "snmp"
+summary: "An SNMPv1 Trap, generic-trap 3 (linkUp), with ifIndex.2"
+bytes:
+  - "30 3c 02 01 00 04 06 70 75 62 6c 69 63 a4 2f 06"
+  - "0a 2b 06 01 04 01 bf 08 03 02 0a 40 04 c6 33 64"
+  - "01 02 01 03 02 01 00 43 02 01 00 30 11 30 0f 06"
+  - "0a 2b 06 01 02 01 02 02 01 01 02 02 01 02"
+bytes_source: "packed per RFC 1157 section 4.1.6 (Trap-PDU [4]: enterprise 1.3.6.1.4.1.8072.3.2.10, agent-addr 198.51.100.1, generic-trap 3 linkUp, specific-trap 0, time-stamp 256, one VarBind ifIndex.2 = 2); tshark 4.2.2 decodes these bytes to the same values"
+expect:
+  protocol: "SNMP_EXAMPLE"
+  proto_id: 996
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "version"
+      type: "MMT_U8_DATA"
+      offset: 4
+      length: 1
+      value: 0
+      source: "RFC 1157 section 4: msgVersion 0 (SNMPv1)"
+    - name: "community"
+      type: "MMT_STRING_DATA"
+      offset: 7
+      length: 6
+      value: "70 75 62 6c 69 63"
+      text: "public"
+      source: "the community OCTET STRING"
+    - name: "user"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "v1/v2c: no USM user (RFC 3414 is SNMPv3)"
+    - name: "pdu_type"
+      type: "MMT_U8_DATA"
+      offset: 13
+      length: 1
+      value: 4
+      source: "RFC 3416 section 3 (RFC 1157 section 4.1 for v1): tag 0xa4, [4] Trap"
+    - name: "request_id"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 1157 section 4.1.6: a v1 Trap-PDU has no request-id"
+    - name: "error_status"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 1157 section 4.1.6: no error-status in a Trap-PDU"
+    - name: "error_index"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "RFC 1157 section 4.1.6: no error-index in a Trap-PDU"
+    - name: "non_repeaters"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not a GetBulkRequest"
+    - name: "max_repetitions"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not a GetBulkRequest"
+    - name: "varbind_count"
+      type: "MMT_U16_DATA"
+      offset: 43
+      length: 19
+      value: 1
+      source: "the variable-bindings SEQUENCE holds 1 VarBind (RFC 3416 section 3)"
+    - name: "oid"
+      type: "MMT_STRING_DATA"
+      offset: 49
+      length: 10
+      value: "31 2e 33 2e 36 2e 31 2e 32 2e 31 2e 32 2e 32 2e 31 2e 31 2e 32"
+      text: "1.3.6.1.2.1.2.2.1.1.2"
+      source: "the first VarBind's name, dotted (X.690 section 8.19)"

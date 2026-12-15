@@ -1,0 +1,82 @@
+# Packet test of the ldap_example plugin, issue #180.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "ldap/bind-sasl"
+model: "ldap"
+summary: "A SASL bindRequest, mechanism GSS-SPNEGO, empty name"
+bytes:
+  - "30 18 02 01 01 60 13 02 01 03 04 00 a3 0c 04 0a"
+  - "47 53 53 2d 53 50 4e 45 47 4f"
+bytes_source: "packed per RFC 4511 section 4.2 (BindRequest: version 3, empty name, SaslCredentials {mechanism GSS-SPNEGO}, credentials omitted: they are OPTIONAL) in an LDAPMessage with messageID 1; tshark 4.2.2 decodes it (ldap.mechanism GSS-SPNEGO)"
+expect:
+  protocol: "LDAP_EXAMPLE"
+  proto_id: 998
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "to port 389: the client's request (RFC 4511 section 4.1.1)"
+    - name: "message_id"
+      type: "MMT_U32_DATA"
+      offset: 4
+      length: 1
+      value: 1
+      source: "RFC 4511 section 4.1.1.1: messageID; tshark ldap.messageID 1"
+    - name: "operation"
+      type: "MMT_U8_DATA"
+      offset: 5
+      length: 1
+      value: 0
+      source: "RFC 4511 section 4.2: protocolOp tag 0x60, [APPLICATION 0] bindRequest; tshark ldap.protocolOp 0"
+    - name: "base_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not in a bindRequest"
+    - name: "scope"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not in a bindRequest"
+    - name: "filter"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "not in a bindRequest"
+    - name: "object_dn"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "RFC 4511 section 4.2: the name is empty (an OCTET STRING of length 0); the plugin reports an empty DN as absent"
+    - name: "bind_type"
+      type: "MMT_STRING_DATA"
+      offset: 12
+      length: 1
+      value: "73 61 73 6c"
+      text: "sasl"
+      source: "RFC 4511 section 4.2: AuthenticationChoice tag 0xa3, [3] sasl; tshark ldap.authentication 3"
+    - name: "sasl_mechanism"
+      type: "MMT_STRING_DATA"
+      offset: 16
+      length: 10
+      value: "47 53 53 2d 53 50 4e 45 47 4f"
+      text: "GSS-SPNEGO"
+      source: "RFC 4511 section 4.2: SaslCredentials mechanism; tshark ldap.mechanism GSS-SPNEGO"
+    - name: "result_code"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "a request has no LDAPResult"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 26
+      value: 1
+      source: "one LDAPMessage in the segment"
+    - name: "sasl_wrapped"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the segment starts with a SEQUENCE (0x30): cleartext LDAP"

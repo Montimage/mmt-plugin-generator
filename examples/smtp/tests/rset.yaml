@@ -1,0 +1,98 @@
+# Packet test of the smtp_example plugin, issue #178.
+# Values from the protocol specification (and tshark where it says), never from the plugin's output.
+# Format and rules: tests/corpus/README.md
+schema: 1
+id: "smtp/rset"
+model: "smtp"
+summary: "RSET, no argument (the probe aborts its transaction)"
+bytes:
+  - "52 53 45 54 0d 0a"
+bytes_source: "US26 batch 3 (security-rule-generator#91) lab/shared/G2/traces/smtp-delivery/email-enum.pcap (sha256 3f2086465fb8c785182f4fe954f47d6f89d3c52b053990cb7c2c4af9d7ef249d, real Postfix and swaks), frame 16: the TCP payload, port 33386 to 25"
+expect:
+  protocol: "SMTP_EXAMPLE"
+  proto_id: 994
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "a client command"
+    - name: "command"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 4
+      value: "52 53 45 54"
+      text: "RSET"
+      source: "RFC 5321 section 4.1.1.5; tshark smtp.req.command RSET"
+    - name: "argument"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "RSET has no argument (RFC 5321 section 4.1.1.5)"
+    - name: "mail_from"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not MAIL"
+    - name: "rcpt_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not RCPT"
+    - name: "command_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 6
+      value: 1
+      source: "one command line"
+    - name: "rcpt_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 6
+      value: 0
+      source: "no RCPT command"
+    - name: "reply_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "enhanced_status"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_text"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_to"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "reply_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no reply in a client segment"
+    - name: "in_data"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 6
+      value: 0
+      source: "a command"
+    - name: "content_type"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "filename"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "attachment_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no message content"
+    - name: "tls"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 4
+      value: 0
+      source: "no STARTTLS"

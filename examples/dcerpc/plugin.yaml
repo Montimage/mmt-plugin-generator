@@ -1,0 +1,54 @@
+# DCE/RPC connection-oriented PDUs (C706 chapter 12, MS-RPCE) over TCP
+# (ncacn_ip_tcp: port 135 and the endpoints it hands out) and over SMB2
+# named pipes (ncacn_np: TCP 445, MS-SMB2 WRITE, READ and IOCTL), written for
+# issue #180 with mmt-plugin init: mmt-dpi 1.10.3's "dcerpc" and "smb" expose
+# no PDU field (US26 batch 3: mmt-security rules 382 and 383 parsed
+# tcp.p_payload by hand). Every attribute is extracted by a hook
+# (src/dcerpc_example_impl.c): a session's state follows each direction as
+# a stream of PDUs (or of SMB2 messages), and the interface each
+# presentation context was bound to, per connection and per SMB2 pipe
+# (FileId), so a request reports the interface its context names. A segment
+# reports the first PDU whose header ends in it.
+schema: 1
+protocol:
+  label: "dcerpc_example"
+  id: 997
+  session_context: true   # the session data hooks keep the per-direction state
+  encoding: network
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: tcp    # a bind on any port, port 135, and SMB2 on port 445: dcerpc_example_hook_register_parents
+attributes:
+  - name: transport
+    type: MMT_STRING_DATA     # "tcp" (ncacn_ip_tcp) or "smb2" (ncacn_np, a named pipe over SMB2)
+  - name: pipe
+    type: MMT_STRING_DATA     # smb2: the pipe's name in its SMB2 CREATE, lower-cased ("winreg"); absent when the CREATE was not seen
+  - name: ptype
+    type: MMT_U8_DATA         # the PDU type: 0 request, 2 response, 3 fault, 11 bind, 12 bind_ack, 13 bind_nak, 14 alter_context, 15 alter_context_resp, 16 auth3 (C706 section 12.6.4)
+  - name: flags
+    type: MMT_U8_DATA         # pfc_flags (0x01 first fragment, 0x02 last fragment, 0x80 object UUID)
+  - name: first_frag
+    type: MMT_U8_DATA         # 1 when the PDU is its call's first fragment (pfc_flags 0x01)
+  - name: call_id
+    type: MMT_U32_DATA
+  - name: frag_length
+    type: MMT_U16_DATA
+  - name: context_id
+    type: MMT_U16_DATA        # request, response, fault: p_cont_id; bind, alter_context: the first context element's
+  - name: opnum
+    type: MMT_U16_DATA        # request: the operation number; response: its request's (by call_id), when that request was seen
+  - name: interface_uuid
+    type: MMT_STRING_DATA     # bind, alter_context: the first element's abstract syntax; request, response: the one its context was bound to ("338cd001-2244-31f1-aaaa-900038001003")
+  - name: interface_version
+    type: MMT_STRING_DATA     # its version, "major.minor"
+  - name: interface_name
+    type: MMT_STRING_DATA     # its usual name when known ("winreg", "drsuapi", "lsarpc", "samr", "svcctl", "epmapper", ...)
+  - name: auth_type
+    type: MMT_U8_DATA         # the verifier's auth_type (9 SPNEGO, 10 NTLMSSP, 16 Kerberos), when the PDU has one
+  - name: auth_level
+    type: MMT_U8_DATA         # its auth_level (2 connect, 5 integrity, 6 privacy: the stub is sealed, the header is not)
+  - name: pdu_count
+    type: MMT_U16_DATA        # the PDUs whose header ends in the segment
+  - name: smb2_encrypted
+    type: MMT_U8_DATA         # smb2: 1 when the SMB2 message is encrypted (a transform header, 0xFD 'SMB'): nothing in it is read

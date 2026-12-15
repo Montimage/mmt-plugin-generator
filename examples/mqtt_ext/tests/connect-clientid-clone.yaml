@@ -1,0 +1,97 @@
+# Packet test of examples/mqtt_ext, issue #185.
+# Values from the MQTT 3.1.1 and MQTT 5.0 specifications, never from the plugin's output.
+schema: 1
+id: "mqtt_ext/connect-clientid-clone"
+model: "mqtt_ext"
+summary: "A CONNECT using the cloned client identifier gw-clone"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP port 1883"
+  source: "IANA service name mqtt: MQTT runs over TCP port 1883; MQTT 3.1.1 section 1.4 positions MQTT over TCP/IP"
+bytes:
+  - "10 14 00 04 4d 51 54 54 04 02 00 3c 00 08 67 77 2d 63 6c 6f 6e 65"
+bytes_source: "secAnoD P13 synthetic lab trace UC4-mqtt-clientid-clone attack.pcap (sha256 56911261d179d46d0f7ab46f9c33ae617b8723e7463c544399cf56bf0b924c22), frame 4: the MQTT payload of the TCP segment"
+expect:
+  protocol: "MQTT_EXT_EXAMPLE"
+  proto_id: 974
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "packet_type"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "MQTT 3.1.1 section 2.2.1 table 2.1 and MQTT 5.0 section 2.2.1: the control packet type is the high four bits of fixed-header byte 1"
+    - name: "flags"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "MQTT 3.1.1 section 2.2.1 table 2.1 and MQTT 5.0 section 2.2.1: flags are the low four bits of fixed-header byte 1"
+    - name: "remaining_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 1
+      value: 20
+      source: "MQTT 3.1.1 section 2.2.3 and MQTT 5.0 section 2.2.3: Remaining Length is a variable byte integer"
+    - name: "protocol_level"
+      type: "MMT_U8_DATA"
+      offset: 8
+      length: 1
+      value: 4
+      source: "MQTT 3.1.1 section 3.1.2.2: protocol level 4 names MQTT 3.1.1"
+    - name: "connect_flags"
+      type: "MMT_U8_DATA"
+      offset: 9
+      length: 1
+      value: 2
+      source: "MQTT 3.1.1 section 3.1.2.3 table 3.1: bit 1 is Clean Session; the other connect flags are 0"
+    - name: "keep_alive"
+      type: "MMT_U16_DATA"
+      offset: 10
+      length: 2
+      value: 60
+      source: "MQTT 3.1.1 section 3.1.2.10: Keep Alive is a two-byte integer in seconds"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+      offset: 14
+      length: 8
+      value: "67 77 2d 63 6c 6f 6e 65"
+      text: "gw-clone"
+      source: "MQTT 3.1.1 section 3.1.3.1: the payload starts with the UTF-8 encoded Client Identifier"
+    - name: "username_present"
+      type: "MMT_U8_DATA"
+      offset: 9
+      length: 1
+      value: 0
+      source: "MQTT 3.1.1 section 3.1.2.9: bit 7 of the connect flags is the User Name Flag"
+    - name: "return_code"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.2 and MQTT 5.0 section 3.2: only a CONNACK packet carries the connect return/reason code"
+    - name: "packet_id"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 sections 3.3, 3.5 to 3.9 and 3.10 to 3.11 and MQTT 5.0 sections 3.3, 3.5 to 3.9 and 3.10 to 3.11: this control packet carries no packet identifier"
+    - name: "topic_filter"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.8 and MQTT 5.0 section 3.8: only a SUBSCRIBE packet carries topic filters and their requested QoS"
+    - name: "qos"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.8 and MQTT 5.0 section 3.8: only a SUBSCRIBE packet carries topic filters and their requested QoS"
+    - name: "wildcard"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.8 and MQTT 5.0 section 3.8: only a SUBSCRIBE packet carries topic filters and their requested QoS"
+    - name: "topic"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "MQTT 3.1.1 section 3.3 and MQTT 5.0 section 3.3: only a PUBLISH packet carries a topic name"

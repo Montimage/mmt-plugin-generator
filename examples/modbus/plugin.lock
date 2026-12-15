@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.11.0",
+  "model": {
+    "format": "yaml",
+    "sha256": "fad6680c3c76edf40d9a216716f30e1a3ea7440f8b81b3df850cb331acbfc9a9"
+  },
+  "files": [
+    {
+      "path": "generated/modbus_example_mmt_plugin.c",
+      "sha256": "f7b316965e7fd4f4a0f4207370d2d5fd69e9c84edf22bd692dcf55f453941271"
+    },
+    {
+      "path": "generated/modbus_example_mmt_plugin.h",
+      "sha256": "aeca0084498b696477f44c256c604bfc61f6420a0949bd451c628f8b9fd274be"
+    }
+  ]
+}

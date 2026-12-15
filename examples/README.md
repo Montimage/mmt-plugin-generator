@@ -2,14 +2,20 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and eight plugins written with the tool: WebSocket (RFC 6455, #40, below,
-"WebSocket"), OCPP 1.6-J (#41, below, "OCPP 1.6-J") and the six of US26
-batch 3 (#178-#181, below, "US26 batch 3": SMTP, TFTP, SNMP, LDAP,
-DCE/RPC, and DNS answers added to mmt-dpi's own DNS). Each one builds
-with `mmt-plugin build` and passes its packet tests with `mmt-plugin test`
-against mmt-dpi 1.10.2 (WebSocket and OCPP against 1.11.0: OCPP is
-WebSocket's child, #96), with gcc and clang, so
-no example is left out. The Java tool was retired (T5.4, #31) and `plugins/` removed
+and eleven plugins written with the tool: Modbus/TCP (#183, below,
+"Modbus/TCP"), WebSocket (RFC 6455, #40, below, "WebSocket"), OCPP
+1.6-J (#41, below, "OCPP 1.6-J"), the MQTT extension (#185, below,
+"MQTT extension"), the S7comm extension (#184, below, "S7comm
+extension") and the six of US26 batch 3 (#178-#181, below, "US26 batch
+3": SMTP, TFTP, SNMP, LDAP, DCE/RPC, and DNS answers added to mmt-dpi's
+own DNS). Each one builds with `mmt-plugin build` and passes its packet
+tests with `mmt-plugin test` against mmt-dpi 1.10.2, or 1.11.0 for the
+five that pin it (Modbus, WebSocket, OCPP and the MQTT and S7comm
+extensions: OCPP is WebSocket's child, #96, Modbus pins the 1.11.0
+profile, the MQTT extension targets mmt-dpi 1.11.0, and the S7comm
+extension needs its process-claimed-layer call), with gcc and clang, so
+no example is left out. The Java tool was retired (T5.4, #31) and
+`plugins/` removed
 (#78): the test corpus keeps the models, and these projects replace the
 hand-written C (below, "The Java tool's C sources").
 
@@ -19,19 +25,23 @@ Each directory is a project:
   (`tests/corpus/models/<name>/model.pdl`, the Java tool's
   `plugins/<name>_plugin` byte for byte); the table below lists what
   changed after that. Its first line still names `plugins/<name>_plugin`.
-  The WebSocket and OCPP examples' were written from their
-  specifications, after `mmt-plugin init`.
+  The Modbus, WebSocket, OCPP, MQTT extension, S7comm extension and
+  batch-3 examples were written from their specifications or protocol
+  descriptions, after `mmt-plugin init`.
 - `plugin.lock` and `generated/`: written by `mmt-plugin generate`, and
   committed, so that `generate --check` shows when they are stale.
 - `src/<label>_impl.c`: the hooks that the generated header declares.
 - `tests/*.yaml`: the packet tests, ported from the corpus fixtures in
   `tests/corpus/models/<name>/packets/`, same bytes (the WebSocket
   example's are RFC 6455's examples, the OCPP example's OCPP-J 1.6
-  messages). Their expected values
-  come from the protocol specifications, by the rules of
+  messages, the Modbus example's ADUs of the cyberlab and public captures
+  named in them, the MQTT extension's lab capture frames, the S7comm
+  extension's lab and public capture frames, and the batch-3 examples'
+  frames of the batch-3 traces or bytes packed from the RFCs). Their
+  expected values come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
-  parent, one of them also runs through it (`through`, below). The
-  WebSocket and OCPP examples also have session tests,
+  parent, one of them also runs through it (`through`, below). The Modbus,
+  WebSocket, OCPP, SMTP and DCE/RPC examples also have session tests,
   `tests/session-*.yaml` (#99): TCP sessions, packet by packet, written
   from the same specifications.
 - `.gitignore`: `build/`.
@@ -48,7 +58,7 @@ uv run mmt-plugin -C examples/dns test --sdk <dir>/opt/mmt --cc gcc --sanitize
 `validate`, `build` and `test --sanitize` on each one, then breaks each
 parent's classification and checks that only the run through the parent
 fails (and the session tests, which run through it too), runs the
-WebSocket and OCPP examples' session tests under the sanitizers, and an
+WebSocket and OCPP examples' deeper session-test suites under the sanitizers, and an
 OCPP session with the two plugins side by side; CI runs both.
 
 ## The ports
@@ -81,13 +91,14 @@ The three structs renamed after the SDK's: `tcpip/mmt_tcpip_attributes.h`
 defines `struct tpkthdr`, `struct cotphdr` and `struct s7commphdr`, so a
 hook file that includes `tcpip/mmt_tcpip.h` would not compile.
 
-A parent with a fixed header (Ethernet, UDP) is attached by the generated
-code (`parents[].classify`). TCP and IPv4 have a header of variable length,
-so the `tcp`, `tpkt`, `mongodb`, `websocket`, `ocpp`, `smtp`, `ldap` and
-`dcerpc` examples attach
-theirs in `<label>_hook_register_parents`. The UDP parents of `plugin.yaml` match the
-destination port only, so they classify requests, not the answers; the `tftp` and
-`snmp` hooks match either side.
+A parent with a fixed header (Ethernet, UDP), or a TCP parent matched by
+port alone, is attached by the generated code (`parents[].classify`). TCP
+and IPv4 have a header of variable length, so the examples whose
+classification reads their payload (`tcp`, `tpkt`, `modbus`, `mongodb`,
+`websocket`, `ocpp`, `smtp`, `ldap` and `dcerpc`) attach theirs in
+`<label>_hook_register_parents`. The UDP parents of `plugin.yaml` match the
+destination port only, so they classify requests, not the answers; the
+`tftp` and `snmp` hooks match either side.
 
 ## Hooks
 
@@ -95,10 +106,24 @@ destination port only, so they classify requests, not the answers; the `tftp` an
   3162) is found by its type, inside the packet's Length and the captured
   bytes.
 - `tcp`, `tpkt`, `mongodb`: the parent registration, as above.
+- `modbus`: every attribute, the parent registration and the session
+  data. The classifier keeps port 502 and recognizes well-formed MBAP
+  content on another TCP port; the session data remembers the request
+  direction (below, "Modbus/TCP").
 - `websocket`: every attribute, the parent registration and the session
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
   for their answers (below, "OCPP 1.6-J").
+- `mqtt_ext`: every attribute, and the extension registration on mmt-dpi's
+  own `mqtt` (below, "MQTT extension").
+- `s7comm_ext`: every attribute, and the extension registration on mmt-dpi's
+  own `s7comm` (below, "S7comm extension").
+- `smtp`, `ldap` and `dcerpc`: every attribute, the parent registration and
+  the session data (below, "US26 batch 3").
+- `tftp`: every attribute, the parent registration and the transfer table.
+- `snmp`: every attribute and the parent registration.
+- `dns_answers`: every attribute, and the extension registration on mmt-dpi's
+  own `dns` (below, "US26 batch 3").
 - `dns`, `ndn`, `ip`: the model sets `session_context`, `session` or
   `context`, so these have the session and context hooks, which keep no
   data. Write your analysis there.
@@ -130,6 +155,7 @@ with the same values.
 | `dns` | `query-a` | `udp:dport=53` (a query: the parent matches the destination port) |
 | `ip` | `udp-df` | `ethernet:ethertype=0x0800` |
 | `ldap` | `bind-simple` | `tcp:dport=389` (one segment, its own session: a request to port 389) |
+| `modbus` | `read-holding-registers-request` | `tcp:port=502` |
 | `mongodb` | `op-msg-ping` | `tcp:dport=27017` |
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
@@ -158,6 +184,91 @@ a segment to `cotp_example`. The harness's run checks `tpkt`'s next
 protocol. On mmt-dpi 1.11.0, a protocol whose `plugin.yaml` sets
 `process_claimed_layer` is processed from the packet that claims it:
 `websocket_example` is, so `ocpp_example` is classified above it (below).
+
+## Modbus/TCP
+
+Not a port: the corpus has no Modbus model. `mmt-plugin init
+modbus_example --id 950 --parent tcp:port=502` made the project; then
+`plugin.yaml` got the attributes and session context, and
+`src/modbus_example_impl.c` their hooks and the parent registration. The
+packet tests are ADUs of the cyberlab traces and the public CC BY 4.0
+captures named in them, each expected value written from the MODBUS
+Application Protocol Specification V1.1b3 or the Modbus Messaging on
+TCP/IP Implementation Guide V1.0b.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `modbus` | `modbus_example` | 950 | `tcp`, port 502 or well-formed MBAP content | the MBAP header, the function code and exception bit/code, and the address, quantity and written value or values the function code and direction carry |
+
+Every attribute is a hook, without an offset: a read response does not
+repeat its start address and quantity, while the write responses of
+function codes 5, 6, 15 and 16 echo them, so whether a field is present
+depends on the function code and the direction. The id 950 is the first
+free id of the third-party range, below the ports' 976-993.
+
+- **Classification.** The hook registers the classifier above TCP. On
+  port 502 it keeps the behavior of #183: a segment with a payload is
+  Modbus when either port is 502, so existing deployments and malformed
+  traffic on the assigned port behave exactly as before. On another port
+  the segment itself has to be evidence: it starts with an MBAP header
+  whose protocol identifier is 0, whose length is 2 to 254 and whose
+  function code is a public Modbus function; a complete ADU also passes
+  conservative PDU shape checks (the fixed request/response lengths of
+  functions 5 and 6 and the byte counts of read and write-multiple
+  PDUs), and later ADUs in the same segment are checked the same way.
+  The first ADU must be complete: a header and function code continuing
+  into the next segment are not enough evidence. A partial ADU trailing
+  a complete ADU is accepted because TCP may segment the stream anywhere.
+  This strict chain of length, function and byte-count checks, rather
+  than a configurable port list, is what keeps TCP traffic without a
+  complete, well-formed ADU on a non-standard port from becoming Modbus.
+- **Direction and attributes.** On port 502 the direction is the port,
+  as before. Elsewhere the session remembers which packet direction is
+  the request's, first from a definite PDU shape (an exception, a
+  non-length-6 read response, or a write-multiple request or response),
+  then from the service/ephemeral port pair, then from the session's
+  opening direction. Later definite evidence that contradicts the first
+  inference flips it; function codes 5 and 6 echo the same fields in
+  both directions and need no distinction. In the harness's direct
+  packet tests, which have no TCP session, the PDU shape is the
+  fallback. `transaction_id`, `protocol_id`, `length` and `unit_id` are
+  the MBAP header (implementation guide section 3.1). `function_code`
+  is the function code without the 0x80 exception bit, as tshark reports
+  it; `exception` is that bit, and `exception_code` is present in an
+  exception response. `start_address` and `quantity` are present in read
+  and write-multiple requests and in the write responses that echo them;
+  `write_value` is the value of function codes 5 and 6; `write_values`
+  the written bytes of function codes 15 and 16 (the packed coil bits or
+  the register bytes), at most one byte count.
+- **One ADU at a time.** mmt-dpi has no TCP reassembly for plugins, so
+  an ADU split over segments reports nothing and, when it is the first
+  ADU the classifier sees, does not classify the session either; a
+  segment with several ADUs reports the first one. A packet whose
+  captured bytes do not hold the whole first ADU, whose protocol
+  identifier is not 0, or whose MBAP length is impossible reports
+  nothing. The GSBP-CP captures of #189 put each ADU in one segment.
+- **Evaluation.** `skills/mmt-plugin-generator/scripts/pcap_eval.py`
+  passed against tshark on all four public GSBP-CP captures of #189
+  (Modbus/TCP on port 5020): every expected payload frame was classified
+  (S0 63298/63298, S1 15890/15890, S3 5460/5460 and S4 6862/6862), every
+  compared MBAP, function, exception-code, address and quantity field
+  agreed with tshark, and no frame outside the port-5020 scope was
+  classified. tshark ran with `tcp.port==5020` decoded as `mbtcp` and
+  its Modbus/TCP port preference set to 5020 so it populated the PDU
+  fields. On the port-502 cyberlab and public traces of #183 the packet counts,
+  attribute values and tshark drift were unchanged from `main`; on the
+  MQTT and S7comm controls the new classifier reported zero Modbus
+  packets. The run notes are in the pull request, not in
+  the repository.
+
+Its packet tests cover a Read Holding Registers request and response, a
+Write Single Register request, an exception response, and Write Multiple
+Coils and Write Multiple Registers requests and responses. Its session
+tests cover a port-5020 request/response exchange (including the
+direction-ambiguous length-6 read response) and non-Modbus payloads on
+the same port. They do not cover a segmented ADU (not
+reassembled, above), a segment with several ADUs (the first is reported)
+or broadcast unit identifier 0.
 
 ## WebSocket
 
@@ -613,6 +724,83 @@ RFC; the traces are not committed.
   120 s after its last packet). `mode` and `extension` (the file name's
   last suffix) are lower-cased: RFC 1350 compares modes case-insensitively,
   and a rule compares strings exactly.
+
+## MQTT extension
+
+Not a port either, and not a protocol that claims traffic: `mmt-plugin init
+mqtt_ext_example --id 974` made the project; then `plugin.yaml` got the
+attributes and `src/mqtt_ext_example_impl.c` their hooks. It is an
+extension of mmt-dpi's own `mqtt` (#185): the hook registers fourteen
+attributes on mmt-dpi's protocol, where rules read them as
+`mqtt.packet_type`, `mqtt.flags`, `mqtt.remaining_length`,
+`mqtt.protocol_level`, `mqtt.connect_flags`, `mqtt.keep_alive`,
+`mqtt.client_id`, `mqtt.username_present`, `mqtt.return_code`,
+`mqtt.packet_id`, `mqtt.topic_filter`, `mqtt.qos`, `mqtt.wildcard` and
+`mqtt.topic` (ids 101 to 114; mmt-dpi 1.11.0's `mqtt` defines no
+attributes). The plugin's own protocol carries the same attributes only so
+`mmt-plugin test` can test them; nothing classifies it on real traffic.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `mqtt_ext` | `mqtt_ext_example` | 974 | none: extends mmt-dpi's `mqtt` | the fixed-header type, flags and remaining length; CONNECT's protocol level, connect flags, keep-alive, client identifier and user-name flag; CONNACK's return/reason code; the packet identifier where a control packet carries one; SUBSCRIBE's first topic filter, requested QoS and wildcard presence; PUBLISH's topic name |
+
+The packet tests (`tests/*.yaml`) are frames of the secAnoD P13 MQTT lab
+traces `UC4-mqtt-benign`, `UC4-mqtt-clientid-clone` and
+`UC4-mqtt-wildcard-subscribe` (each trace's sha256 in `bytes_source`);
+every expected value names the MQTT 3.1.1 or MQTT 5.0 specification section
+it comes from. The hooks parse the first MQTT control packet whose fixed
+header starts at the layer mmt-dpi gives them. TCP port 8883 is MQTT over
+TLS, whose records are opaque: no field is read there. They do not
+reassemble TCP: when a message starts or ends in another segment, or several
+messages share one segment, only fields of that first bounded message can be
+reported. A field whose bytes are cut by the capture is absent.
+
+MQTT 5.0 properties are skipped where the packet layout requires it (after
+the CONNECT variable header and before a SUBSCRIBE payload). A SUBSCRIBE
+packet itself carries no protocol version and the hooks keep no session
+state, so its first topic filter is read as MQTT 3.1.1 when that layout
+fits, otherwise as MQTT 5.0 when the properties-plus-filter layout fits.
+The plugin registers no classifier, sets no processing flag and changes no
+existing attribute; mmt-dpi's own MQTT classification is unchanged.
+
+## S7comm extension
+
+Not a port either, and not a protocol that claims traffic: `mmt-plugin init
+s7comm_ext_example --id 975` made the project; then `plugin.yaml` got the
+attributes and `src/s7comm_ext_example_impl.c` their hooks. It is an
+extension of mmt-dpi's own `s7comm` (#184): the hook registers
+seven attributes on mmt-dpi's protocol, where rules read them as
+`s7comm.function_code`, `s7comm.item_count`, `s7comm.area`,
+`s7comm.db_number`, `s7comm.address`, `s7comm.function_group` and
+`s7comm.subfunction` (ids 101 to 107; mmt-dpi 1.11.0's own are 1 to 6 and
+4096 and up). The plugin's own protocol carries the same attributes only so
+`mmt-plugin test` can test them; nothing classifies it on real traffic.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `s7comm_ext` | `s7comm_ext_example` | 975 | none: extends mmt-dpi's `s7comm` | the parameter function code, the item count where the function carries one, the first S7ANY item's area, DB number and 3-byte bit address, and userdata's function group and subfunction |
+
+The packet tests (`tests/*.yaml`) are frames of the secAnoD P13 lab trace
+`UC2-s7comm-write-stop` (its sha256 in each `bytes_source`) and one userdata
+packet of the public KIT S7 dataset (Zenodo 15373938, CC BY 4.0); every
+expected value names the public S7 protocol description or Wireshark's
+`packet-s7comm.c` layout it comes from. The item fields are extracted only
+from a Job Read Var or Write Var whose first item is in the S7ANY syntax
+(variable specification 0x12, length 10, syntax id 0x10); a response's data
+items are not address items. A field whose parameter is cut by the capture
+is absent.
+
+mmt-dpi 1.11.0's TPKT checker claims its layer directly instead of feeding
+TCP's detected-protocol stack, and TCP does not process such a claimed layer
+by default, so its COTP and S7comm checkers do not run on the first S7
+segments. The hook therefore calls 1.11.0's
+`mmt_protocol_set_process_claimed_layer()` on mmt-dpi's own TPKT protocol.
+That is the point of the 1.11.0 pin: the built-in `tpkt`, `cotp` and
+`s7comm` classifiers then run in their existing order. The setting is
+process-wide, so TPKT's other child protocols are tried from the first packet
+too. The plugin registers no classifier and no replacement attribute; on
+traffic mmt-dpi already classifies as S7comm, mmt-dpi's own header attributes
+are unchanged.
 
 ## What the packet tests do not cover
 

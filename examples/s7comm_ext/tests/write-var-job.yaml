@@ -1,0 +1,65 @@
+# Packet test of examples/s7comm_ext, issue #184.
+# Values from the public S7 protocol description, never from the plugin's output.
+schema: 1
+id: "s7comm_ext/write-var-job"
+model: "s7comm_ext"
+summary: "A Job Write Var of one DB area item: write two bytes at DB1.DBX0.0"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+    - "tpkt"
+    - "cotp"
+  selector: "TCP port 102, TPKT with a COTP DT TPDU"
+  source: "Detailed_Explanation_of_S7Comm.md sections 1-3: S7comm over TPKT/COTP/TCP"
+bytes:
+  - "32 01 00 00 00 66 00 0e 00 06 05 01 12 0a 10 02"
+  - "00 02 00 01 84 00 00 00 ff 04 00 10 00 00"
+bytes_source: "secAnoD P13 synthetic lab trace UC2-s7comm-write-stop attack.pcap (sha256 10d8b1d00ead4e6b134dfae5f4347696f30b73242d03a8f7507c3dfbd724319d), frame 44: the S7comm payload after TPKT and COTP"
+expect:
+  protocol: "S7COMM_EXT_EXAMPLE"
+  proto_id: 975
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "function_code"
+      type: "MMT_U8_DATA"
+      offset: 10
+      length: 1
+      value: 5
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.3.1: a write request's function code is 0x05"
+    - name: "item_count"
+      type: "MMT_U8_DATA"
+      offset: 11
+      length: 1
+      value: 1
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.3.1: a write request has the read request's item layout"
+    - name: "area"
+      type: "MMT_U8_DATA"
+      offset: 20
+      length: 1
+      value: 132
+      source: "Detailed_Explanation_of_S7Comm.md sections 4.2.2.1 and its area table: item byte 8 is the area, 0x84 is a data block (DB)"
+    - name: "db_number"
+      type: "MMT_U16_DATA"
+      offset: 18
+      length: 2
+      value: 1
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.2.1: item bytes 6-7 are the DB number"
+    - name: "address"
+      type: "MMT_U32_DATA"
+      offset: 21
+      length: 3
+      value: 0
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.2.1: item bytes 9-11 are the address"
+    - name: "function_group"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "ROSCTR 0x01 is a Job, not userdata 0x07"
+    - name: "subfunction"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "ROSCTR 0x01 is a Job, not userdata 0x07"

@@ -29,8 +29,14 @@ protocol model. A Python rewrite is planned in
   mmt-plugin projects, `examples/<name>/` (`plugin.yaml` from `import`,
   then edited; the committed `plugin.lock` and `generated/`;
   `src/<label>_impl.c`; `tests/*.yaml`, the corpus packets of the model
-  with the port's name and id, same bytes, values from the specs), and
-  `examples/websocket/` (#40), a WebSocket (RFC 6455) plugin made with
+  with the port's name and id, same bytes, values from the specs),
+  `examples/modbus/` (#183, extended by #189), a Modbus/TCP plugin made
+  with `init`, not a port: every attribute is a hook, its hook classification
+  keeps TCP port 502 and recognizes well-formed MBAP content on another TCP
+  port, its session state keeps the request direction, and its packet and
+  session tests use specification values (the packet tests on the cyberlab
+  and public captures they name); `examples/websocket/` (#40), a
+  WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
   mmt-dpi 1.11.0 runs it; `process_claimed_layer`, so that a protocol
@@ -43,20 +49,30 @@ protocol model. A Python rewrite is planned in
   framing itself and links each answer to its CALL's action. Both inflate permessage-deflate
   messages (RFC 7692, #107) with one decoder, `src/ws_inflate.c` and
   `src/ws_inflate.h`, copied byte for byte into each project (a project
-  builds only its own `src/`). And six for US26 batch 3 (#178-#181,
-  `examples/README.md`, "US26 batch 3"; `docs/use-cases/us26-batch3.md`):
-  `smtp`, `tftp`, `snmp`, `ldap` and `dcerpc` claim their sessions
-  above TCP or UDP before mmt-dpi's dissector (weight 4; `dcerpc` reads
-  SMB2 on port 445 itself), each with session state (`smtp`, `ldap`,
-  `dcerpc`) or a request table (`tftp`), and `dns_answers` (no parent)
-  registers its attributes on mmt-dpi's own `dns`
-  (`docs/extending-builtin-protocols.md`); their packet tests are frames
-  of the batch-3 traces (never committed) or packed from the RFCs, and
-  `smtp` and `dcerpc` have session tests. Labels are
-  `<protocol>_example`, ids 976-999, profile 1.10.2 pinned (1.11.0 for
-  `websocket` and `ocpp`).
-  All 24 build and pass their packet tests against mmt-dpi 1.10.2 (those
-  two against 1.11.0; their SDK tests skip on an older SDK);
+  builds only its own `src/`). `examples/mqtt_ext/` (#185) extends
+  mmt-dpi's own `mqtt` with packet, CONNECT, CONNACK, SUBSCRIBE and
+  PUBLISH attributes; its hook registers them on `PROTO_MQTT` and changes
+  no classifier or existing attribute. `examples/s7comm_ext/` (#184) extends
+  mmt-dpi's own `s7comm` with function, item and userdata attributes; its
+  hook registers them on `PROTO_S7COMM` and sets 1.11.0's
+  `process_claimed_layer` flag on mmt-dpi's TPKT so the built-in
+  tpkt/cotp/s7comm chain runs from the first segment. And six for US26
+  batch 3 (#178-#181, `examples/README.md`, "US26 batch 3";
+  `docs/use-cases/us26-batch3.md`): `smtp`, `tftp`, `snmp`, `ldap` and
+  `dcerpc` claim their sessions above TCP or UDP before mmt-dpi's
+  dissector (weight 4; `dcerpc` reads SMB2 on port 445 itself), each with
+  session state (`smtp`, `ldap`, `dcerpc`) or a request table (`tftp`),
+  and `dns_answers` (no parent) registers its attributes on mmt-dpi's own
+  `dns` (`docs/extending-builtin-protocols.md`); their packet tests are
+  frames of the batch-3 traces (never committed) or packed from the RFCs,
+  and `smtp` and `dcerpc` have session tests. Labels are
+  `<protocol>_example`, ids 950-999 (the ports, `websocket` and `ocpp` at
+  976-993, `mqtt_ext` at 974, `s7comm_ext` at 975, `modbus` at 950, the
+  batch-3 plugins at 994-999), profile 1.10.2 pinned for the ports and the
+  batch-3 plugins (1.11.0 for `modbus`, `websocket`, `ocpp`, `mqtt_ext`
+  and `s7comm_ext`). All 27 build and pass their packet tests against
+  mmt-dpi 1.10.2 (those five against 1.11.0; their SDK tests skip on an
+  older SDK);
   `examples/README.md` lists each one's label, id,
   parent, model fixes and hooks. After a generator change (or a version
   bump: `plugin.lock` records it), regenerate them all, as the README
@@ -69,8 +85,8 @@ protocol model. A Python rewrite is planned in
   and `test_sdk.py` (`validate`, `build` and `test --sanitize` on each
   one, then each parent's classification broken, which fails only the
   run through it and the session tests; the WebSocket and OCPP examples'
-  session tests (#99, #107), 24 and 23, under the sanitizers with corrupted
-  copies, and one without its CALL; then an OCPP session through the
+  deeper session-test suites (#99, #107), 24 and 23, under the sanitizers
+  with corrupted copies, and one without its CALL; then an OCPP session through the
   harness `test` built, next to the WebSocket plugin, under it; needs
   `MMT_GOLDEN_SDK`).
 - `ocip-plugin/` (#134): the work folder of the Cisco BroadWorks OCI-P
@@ -170,8 +186,9 @@ protocol model. A Python rewrite is planned in
   older profile `model.sdk-feature`, exit 3) and
   `register_classification_function_with_parent_protocol_deferred` (a
   child attaches under a parent plugin that loads after it);
-  `tests/unit/test_sdk_profile.py` pins that difference. The examples and
-  `ocip-plugin/project` stay pinned to 1.10.2.
+  `tests/unit/test_sdk_profile.py` pins that difference. The example ports
+  and `ocip-plugin/project` stay pinned to 1.10.2; `modbus`, `websocket`,
+  `ocpp`, `mqtt_ext` and `s7comm_ext` pin 1.11.0.
   Each `data_type` constant records its `size`, what mmt-dpi's
   `get_data_size_by_data_type()` returns: an attribute registers only with a
   `data_len` up to it, or 0 for a size of 0, so `generate` rejects a type of
@@ -629,7 +646,7 @@ protocol model. A Python rewrite is planned in
   (`build` on every corpus model), `tests/unit/packettest/test_sdk.py`
   (`test` on every corpus model), `tests/unit/examples/test_sdk.py`
   (`build` and `test` on every example, and the WebSocket and OCPP
-  session tests), `tests/unit/ocip/test_sdk.py` (`build` and
+  deeper session-test suites), `tests/unit/ocip/test_sdk.py` (`build` and
   `test --sanitize` on `ocip-plugin/project`, #138), `tests/unit/init/test_sdk.py` (`init` then `test`),
   `tests/unit/pluginyaml/test_sdk.py` (a `plugin.yaml` project classified
   by its generated parent code), `tests/unit/scaffold/test_sdk.py`
@@ -934,7 +951,11 @@ Follow `skills/mmt-plugin-generator/SKILL.md`. In short:
   stop and report when the revised spec contradicts one); write the changed
   behaviour in new packet tests from the spec. Scaffold a new capture into
   a scratch directory (`--model <project>/plugin.yaml`), never into the
-  project. A protocol mmt-dpi already ships cannot be changed by a plugin.
+  project. A plugin never replaces a protocol mmt-dpi already ships: its
+  model keeps its own label and id, and the built-in classifier and its
+  attributes stay registered. A hand-written hook may extend one, as
+  `mqtt_ext` and `s7comm_ext` do, only by adding separate attribute ids or
+  SDK-supported processing flags, never by replacing the built-in registration.
 - When a command, a flag or a diagnostic code changes, update the skill:
   `tests/unit/skill/test_evals.py` fails until `contract.md` has a row for
   every code and the skill's blocks still run.

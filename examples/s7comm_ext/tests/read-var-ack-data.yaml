@@ -1,0 +1,59 @@
+# Packet test of examples/s7comm_ext, issue #184.
+# Values from the public S7 protocol description, never from the plugin's output.
+schema: 1
+id: "s7comm_ext/read-var-ack-data"
+model: "s7comm_ext"
+summary: "An Ack_Data Read Var response: its parameter starts after the error bytes"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+    - "tpkt"
+    - "cotp"
+  selector: "TCP port 102, TPKT with a COTP DT TPDU"
+  source: "Detailed_Explanation_of_S7Comm.md sections 1-3: S7comm over TPKT/COTP/TCP"
+bytes:
+  - "32 03 00 00 00 65 00 02 00 08 00 00 04 01 ff 04"
+  - "00 20 00 00 00 00"
+bytes_source: "secAnoD P13 synthetic lab trace UC2-s7comm-write-stop attack.pcap (sha256 10d8b1d00ead4e6b134dfae5f4347696f30b73242d03a8f7507c3dfbd724319d), frame 9: the S7comm payload after TPKT and COTP"
+expect:
+  protocol: "S7COMM_EXT_EXAMPLE"
+  proto_id: 975
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "function_code"
+      type: "MMT_U8_DATA"
+      offset: 12
+      length: 1
+      value: 4
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.2.2: a read response carries function code 0x04 in its parameter; Wireshark packet-s7comm.c puts the parameter after the Ack_Data error class/code bytes"
+    - name: "item_count"
+      type: "MMT_U8_DATA"
+      offset: 13
+      length: 1
+      value: 1
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.2.2: item count follows the function code in a read response"
+    - name: "area"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "Detailed_Explanation_of_S7Comm.md section 4.2.2.2: a read response carries returned data items, not the request's address item"
+    - name: "db_number"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no request address item in a Read Var Ack_Data"
+    - name: "address"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "no request address item in a Read Var Ack_Data"
+    - name: "function_group"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "ROSCTR 0x03 is Ack_Data, not userdata 0x07"
+    - name: "subfunction"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "ROSCTR 0x03 is Ack_Data, not userdata 0x07"

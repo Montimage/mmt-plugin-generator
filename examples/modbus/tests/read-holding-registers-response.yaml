@@ -1,0 +1,80 @@
+# Packet test of examples/modbus, written from the Modbus specifications on a
+# frame of the public PV-inverter trace named below. Format and rules: tests/corpus/README.md
+schema: 1
+id: "modbus/read-holding-registers-response"
+model: "modbus"
+summary: "A Read Holding Registers response: transaction 14, byte count 4, no repeated address"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP port 502"
+  source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b sections 3.1.2 and 3.1.3"
+bytes:
+  - "00 0e 00 00 00 07 01 03 04 00 00 00 14"
+bytes_source: "PV-inverter session4_probing_exc04_t5.pcapng extracted from modbus-pv-attack-dataset-v1.0.0.zip (zip sha256 67cbb35fec7a1cf8186fe238c010f756bb5d2945541601e84ed048d61f259767, pcapng sha256 17c12ba8764fdbd777e993e8e64f908aaea7a379ec7768171c2b19924c5a7df4), frame 4: the TCP payload"
+expect:
+  protocol: "MODBUS_EXAMPLE"
+  proto_id: 950
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "transaction_id"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 14
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: the server recopies the transaction identifier"
+    - name: "protocol_id"
+      type: "MMT_U16_DATA"
+      offset: 2
+      length: 2
+      value: 0
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: Protocol Identifier, 0 for Modbus"
+    - name: "length"
+      type: "MMT_U16_DATA"
+      offset: 4
+      length: 2
+      value: 7
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: unit id, function code, byte count and 4 data bytes"
+    - name: "unit_id"
+      type: "MMT_U8_DATA"
+      offset: 6
+      length: 1
+      value: 1
+      source: "Modbus Messaging on TCP/IP Implementation Guide V1.0b section 3.1.3: Unit Identifier"
+    - name: "function_code"
+      type: "MMT_U8_DATA"
+      offset: 7
+      length: 1
+      value: 3
+      source: "MODBUS Application Protocol Specification V1.1b3 section 6.3: Read Holding Registers"
+    - name: "exception"
+      type: "MMT_U8_DATA"
+      offset: 7
+      length: 1
+      value: 0
+      source: "MODBUS Application Protocol Specification V1.1b3 section 7: the function code byte has no 0x80 exception bit"
+    - name: "start_address"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 section 6.3: the response carries Byte Count and Register values, not the Starting Address"
+    - name: "quantity"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 section 6.3: the response does not repeat the Quantity of Registers"
+    - name: "exception_code"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 section 7: not an exception response"
+    - name: "write_value"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 sections 6.5 and 6.6: not a write of one coil or register"
+    - name: "write_values"
+      type: "MMT_BINARY_VAR_DATA"
+      status: "absent"
+      source: "MODBUS Application Protocol Specification V1.1b3 sections 6.11 and 6.12: not a write-multiple request"

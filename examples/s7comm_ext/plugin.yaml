@@ -1,0 +1,38 @@
+# An extension of mmt-dpi's own "s7comm" (issue #184). mmt-dpi 1.11.0
+# classifies S7comm over COTP/TPKT but exposes only the fixed header fields,
+# so a security rule cannot tell Read Var, Write Var and PLC Stop apart. This
+# plugin keeps mmt-dpi's dissector in charge and registers the attributes
+# below on its PROTO_S7COMM as s7comm.function_code, s7comm.item_count,
+# s7comm.area, s7comm.db_number, s7comm.address, s7comm.function_group and
+# s7comm.subfunction (attribute ids 101 to 107 there). Its own protocol
+# carries the same fields so mmt-plugin test can test their extraction;
+# nothing classifies that protocol on real traffic.
+#
+# mmt-dpi 1.11.0's TPKT classifier writes the TPKT layer directly instead of
+# feeding TCP's detected-protocol stack, and TCP then does not process the
+# claimed layer by default. s7comm_ext_example_hook_register_parents therefore
+# also sets mmt-dpi 1.11.0's process_claimed_layer flag on mmt-dpi's own TPKT
+# protocol: the existing tpkt -> cotp -> s7comm classifiers run from the first
+# S7 segment. It registers no classifier and changes no existing attribute.
+schema: 1
+protocol:
+  label: "s7comm_ext_example"
+  id: 975
+  encoding: network
+sdk:
+  profile: "1.11.0"
+attributes:
+  - name: function_code
+    type: MMT_U8_DATA       # parameter byte 0 (Read Var 0x04, Write Var 0x05, PLC Stop 0x29, Setup communication 0xf0)
+  - name: item_count
+    type: MMT_U8_DATA       # parameter byte 1 where the function carries items (Read Var/Write Var; userdata's item-count-like byte)
+  - name: area
+    type: MMT_U8_DATA       # first S7ANY item's area byte (DB 0x84)
+  - name: db_number
+    type: MMT_U16_DATA      # first S7ANY item's DB number
+  - name: address
+    type: MMT_U32_DATA      # first S7ANY item's 3-byte bit address
+  - name: function_group
+    type: MMT_U8_DATA       # userdata parameter byte 5, low 6 bits
+  - name: subfunction
+    type: MMT_U8_DATA       # userdata parameter byte 6

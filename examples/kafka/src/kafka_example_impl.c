@@ -10,8 +10,9 @@
  * correlation id. A frame may span TCP segments and several may share one,
  * so the session state keeps, per direction, the bytes of the frame being
  * received (its first KF_BUF bytes) and the next TCP sequence number: a
- * retransmitted segment reports nothing, a segment after a gap drops the
- * frame begun before it and the parse resumes at the next segment.
+ * retransmitted segment reports nothing, and a segment after a gap
+ * desynchronizes its direction: where the next frame starts is not
+ * provable, so nothing past the hole is parsed.
  *
  * A segment reports the first complete frame that ends in it and counts the
  * complete frames that end in it.
@@ -754,8 +755,10 @@ static void kf_session_packet(const ipacket_t *ipacket, unsigned tcp_index, stru
             }
             skip = old;
         } else if (diff > 0) {
-            d->total = d->got = 0; /* lost bytes: drop the frame begun before them */
-            d->head_len = 0;
+            /* Lost bytes: where the next frame starts is not provable, so
+             * the direction is desynchronized and nothing past the hole is
+             * parsed — the same rule as a capture-truncated segment below. */
+            d->bad = true;
         }
     }
     d->seq_known = true;

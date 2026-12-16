@@ -1,0 +1,130 @@
+# Session test of the kafka_example plugin, issue #193.
+# Values from the Apache Kafka protocol guide (requests and responses v0 headers).
+schema: 1
+id: "kafka/session-sequence-gap"
+model: "kafka"
+summary: "a positive TCP sequence gap desynchronizes the direction: nothing past the hole is parsed"
+source: "Apache Kafka protocol guide: the request/response frame, the request header v0/v1 and the response header v0 (correlation id only)"
+session:
+  through: "tcp:dport=29092,sport=49152"
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "ApiVersionsRequest v0"
+    bytes:
+      - "00 00 00 1c 00 12 00 00 00 00 00 01 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 28
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 18
+        - name: "api_name"
+          value: "41 70 69 56 65 72 73 69 6f 6e 73"
+        - name: "api_version"
+          value: 0
+        - name: "correlation_id"
+          value: 1
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+  - from: "server"
+    text: "ApiVersionsResponse, error code 0"
+    bytes:
+      - "00 00 00 22 00 00 00 01 00 00 00 00 00 04 00 00"
+      - "00 00 00 08 00 01 00 00 00 0b 00 03 00 00 00 08"
+      - "00 12 00 00 00 02"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 34
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 18
+        - name: "api_name"
+          value: "41 70 69 56 65 72 73 69 6f 6e 73"
+        - name: "api_version"
+          value: 0
+        - name: "correlation_id"
+          value: 1
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "ProduceRequest v7, first segment: cut inside the client id"
+    bytes:
+      - "00 00 00 cb 00 00 00 07 00 00 00 02 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+      - "ff ff"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_count"
+          value: 0
+  - from: "client"
+    text: "100 wire bytes lost mid-frame, then a complete ApiVersionsRequest v0: the post-gap boundary is unprovable, so only the direction and a zero frame count are safe"
+    lost: 100
+    bytes:
+      - "00 00 00 1c 00 12 00 00 00 00 00 05 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_count"
+          value: 0
+  - from: "server"
+    text: "a response to correlation id 5 still parses: the gap closed only the client direction, and no request context was fabricated for it"
+    bytes:
+      - "00 00 00 10 00 00 00 05 00 00 00 08 00 00 00 00"
+      - "00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 16
+        - name: "frame_count"
+          value: 1
+        - name: "correlation_id"
+          value: 5

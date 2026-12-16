@@ -482,11 +482,12 @@ range, below the ports' 976-993.
   direction's next TCP sequence number, the bytes of the frame being
   received (at most 16384) and a pending-request table of at most 64
   entries keyed by correlation id. A retransmitted segment reports
-  nothing; a gap drops the partial frame before it. A segment reports
+  nothing; a gap desynchronizes the direction. A segment reports
   the first complete frame that ends in it and `frame_count` counts
-  every complete frame that ends there. A capture-truncated segment
-  desynchronizes the direction: where the next frame starts is not
-  provable, so nothing past the hole is parsed.
+  every complete frame that ends there. A sequence gap or a
+  capture-truncated segment desynchronizes the direction: where the
+  next frame starts is not provable, so nothing past the hole is
+  parsed.
 - **Correlation.** Each complete request pushes its correlation id,
   api key and version onto the pending table. A response takes the
   pending entry its correlation id matches — one to one, so a used
@@ -526,8 +527,8 @@ range, below the ports' 976-993.
 
 Its limitations are the example's documented scope: non-flexible
 versions only (a flexible-version request is not classified), frames
-longer than 16384 bytes are read only from their first bytes, after a
-sequence gap the partial frame is dropped rather than resynchronized,
+longer than 16384 bytes are read only from their first bytes, a
+sequence gap desynchronizes its direction rather than resynchronizing,
 and at most 64 unanswered requests are remembered (the oldest is
 evicted past that). A session joined mid-conversation only reports a
 request-shaped first frame.

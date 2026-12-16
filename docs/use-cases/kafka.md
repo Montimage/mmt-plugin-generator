@@ -31,8 +31,10 @@ and correlation id — no invented context.
 
 Frames also ignore TCP segmentation: each direction's stream is
 reassembled (a frame may span segments, several may share one), a
-retransmitted segment reports nothing, and a capture hole stops the
-direction rather than guessing.
+retransmitted segment reports nothing, and a sequence gap or a capture
+hole stops the direction rather than guessing — where the next frame
+starts after lost bytes is not provable, so nothing past the hole is
+parsed.
 
 ## Classification scope
 
@@ -48,10 +50,11 @@ proves none of them become Kafka.
 ## How it was checked
 
 `examples/kafka/tests/` holds the packet tests (Produce, Fetch,
-Metadata and ApiVersions requests, an unmatched response), two session
-tests (split Produce request, matched responses, retransmission,
-orphan response, an error response, a four-topic request reporting only
-the first three names), the stdlib-only capture generator
+Metadata and ApiVersions requests, an unmatched response), three
+session tests (split Produce request, matched responses,
+retransmission, orphan response, an error response, a four-topic
+request reporting only the first three names, a sequence gap
+desynchronizing the direction), the stdlib-only capture generator
 `make_pcaps.py`, the three committed synthetic captures and
 `check_pcaps.sh` — which verifies the captures are byte-for-byte
 reproducible and, with tshark, compares the plugin's fields against

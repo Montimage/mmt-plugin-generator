@@ -506,7 +506,7 @@ range, below the ports' 976-993.
 - **Evaluation.** `examples/kafka/tests/make_pcaps.py` (stdlib only)
   generates three deterministic synthetic captures: an ApiVersions /
   Produce / Fetch / Metadata exchange on non-standard port 29092 with
-  the Produce request split inside the client id, a Metadata error
+  the Produce request split just inside its body, a Metadata error
   response (UNKNOWN_TOPIC_OR_PARTITION, code 3), and a negative-control
   capture carrying HTTP, SSH, TLS, Modbus and MQTT streams, a
   well-formed but unsupported request (DescribeConfigs, api_key 32) on

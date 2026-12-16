@@ -27,7 +27,7 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   id, client id, declared topic count and the first 3 topic names of
   Produce/Fetch/Metadata requests, and the response error code. Packet
   and session tests cover Produce, Fetch, Metadata and ApiVersions
-  exchanges, a request split inside its client id, a retransmission, an
+  exchanges, a request split just inside its body, a retransmission, an
   orphan response, an error response and a four-topic request;
   `tests/make_pcaps.py` deterministically generates the committed
   synthetic captures, and `tests/check_pcaps.sh` validates them against

@@ -48,7 +48,7 @@ def test_the_committed_pcaps_are_what_the_script_generates(tmp_path: Path) -> No
 def test_the_main_capture_carries_the_requests_and_the_split() -> None:
     """The Produce/Fetch/Metadata capture carries the three exchanges'
     client ids and topic names, and the Produce request is on the wire in
-    two segments that cut inside the request header's client id."""
+    two segments that cut just inside the request body."""
     data = (PROJECT / "tests" / "pcaps" / "kafka-produce-fetch-metadata.pcap").read_bytes()
     for client_id in (b"synthetic-producer", b"synthetic-consumer", b"synthetic-admin"):
         assert client_id in data

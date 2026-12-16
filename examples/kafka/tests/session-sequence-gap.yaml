@@ -88,7 +88,7 @@ packets:
         - name: "error_code"
           value: 0
   - from: "client"
-    text: "ProduceRequest v7, first segment: cut inside the client id"
+    text: "ProduceRequest v7, first segment: cut just inside the request body"
     bytes:
       - "00 00 00 cb 00 00 00 07 00 00 00 02 00 12 73 79"
       - "6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"

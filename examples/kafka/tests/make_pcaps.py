@@ -301,7 +301,7 @@ def kafka_capture(path: Path) -> None:
     c.server(api_versions_response(1))
     # Produce v7: two topics, one record batch each; two segments on the wire.
     produce = produce_request(7, 2, "synthetic-producer", ["metrics", "events"], record_batch())
-    mid = 4 + 30  # a cut inside the request header's client id
+    mid = 4 + 30  # a cut just inside the request body
     c.client(produce[:mid])
     c.client(produce[mid:])
     c.server(produce_response(7, 2, ["metrics", "events"]))

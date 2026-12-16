@@ -1,5 +1,6 @@
 """The examples (plan T5.1, #28; the WebSocket example, #40; the OCPP 1.6-J
 example, #41; the Modbus/TCP example, #183; the PostgreSQL example, #192;
+the Kafka example, #193;
 the S7comm extension example, #184; the MQTT extension example, #185;
 the batch-3 examples, #178-#181),
 without an SDK.
@@ -92,6 +93,7 @@ PORTS = _example_models()
 NEW = [
     "dcerpc",
     "dns_answers",
+    "kafka",
     "ldap",
     "modbus",
     "mqtt_ext",

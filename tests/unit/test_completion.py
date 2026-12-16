@@ -397,6 +397,10 @@ def test_zsh_completes_commands_options_and_values(
 ) -> None:
     _need("zsh")
     env, marker = trap
+    # zsh sorts completion candidates with the host collation. Clear LC_ALL,
+    # which would override LC_COLLATE, so the driver sorts deterministically.
+    env.pop("LC_ALL", None)
+    env["LC_COLLATE"] = "C"
     fpath = tmp_path / "zfunc"
     fpath.mkdir()
     (fpath / "_mmt-plugin").write_text(_script("zsh", commands, capsys))

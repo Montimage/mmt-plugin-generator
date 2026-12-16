@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.10.2",
+  "model": {
+    "format": "yaml",
+    "sha256": "9047a07158241054acd940b6cbe1eb05a4972ab9888cf127c046719f94498e7a"
+  },
+  "files": [
+    {
+      "path": "generated/kafka_example_mmt_plugin.c",
+      "sha256": "5145dbdc19c23379e79915ac97bdf084ac6d7c85cd9d8dc2e9e7dcc252be3282"
+    },
+    {
+      "path": "generated/kafka_example_mmt_plugin.h",
+      "sha256": "ee150fec944df315329a3ba2a89f428290a5aad9ebc67b4a92cbbc4aeba11eb1"
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+# Packet test of the kafka_example plugin, issue #193.
+# Values from the Apache Kafka protocol guide (response header v0).
+schema: 1
+id: "kafka/response-unmatched"
+model: "kafka"
+summary: "A lone response-shaped frame, correlation id 42: without a request to match it reports no request context"
+bytes:
+  - "00 00 00 10 00 00 00 2a 00 00 00 08 00 00 00 00"
+  - "00 00 00 00"
+bytes_source: "packed from the Apache Kafka protocol guide: length 16, response header v0 correlation_id 42, eight body bytes"
+expect:
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "not request-shaped, so the frame is the broker's (Apache Kafka protocol guide: a response header is the correlation id alone)"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "72 65 73 70 6f 6e 73 65"
+      text: "response"
+      source: "the first complete frame is not request-shaped, so it is a response"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+      offset: 0
+      length: 4
+      value: 16
+      source: "the length prefix packed above"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "one complete Kafka frame in the segment"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+      offset: 4
+      length: 4
+      value: 42
+      source: "the response header packed above"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "a response carries no api_key, and correlation id 42 matches no request this side of the session sent"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "no api_key without a matched request"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "no api_version without a matched request"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a response header carries no client id"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "a response has no topics array of its own"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a response has no topics array of its own"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "an unmatched response's error code cannot be located: its position depends on the request's api key and version"

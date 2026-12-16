@@ -42,7 +42,13 @@ protocol model. A Python rewrite is planned in
   each direction's message stream, its simple-query attribute is the
   leading keyword only (never query text), and its packet, session and
   deterministic synthetic-capture tests are packed or generated in the
-  repository; `examples/websocket/` (#40), a
+  repository; `examples/kafka/` (#193), a Kafka wire-protocol plugin made
+  with `init`, not a port: every attribute is a hook, its hook
+  classification recognizes conservative Kafka wire content on any TCP port,
+  its session state reassembles each direction's frame stream and correlates
+  responses through a bounded pending-request table keyed by correlation id,
+  and its packet, session and deterministic synthetic-capture tests are packed
+  or generated in the repository; `examples/websocket/` (#40), a
   WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
@@ -75,10 +81,10 @@ protocol model. A Python rewrite is planned in
   and `smtp` and `dcerpc` have session tests. Labels are
   `<protocol>_example`, ids 950-999 (the ports, `websocket` and `ocpp` at
   976-993, `mqtt_ext` at 974, `s7comm_ext` at 975, `modbus` at 950,
-  `postgresql` at 951, the batch-3 plugins at 994-999), profile 1.10.2
-  pinned for the ports, `postgresql` and the
+  `postgresql` at 951, `kafka` at 952, the batch-3 plugins at 994-999), profile 1.10.2
+  pinned for the ports, `postgresql`, `kafka` and the
   batch-3 plugins (1.11.0 for `modbus`, `websocket`, `ocpp`, `mqtt_ext`
-  and `s7comm_ext`). All 28 build and pass their packet tests against
+  and `s7comm_ext`). All 29 build and pass their packet tests against
   mmt-dpi 1.10.2 (those five against 1.11.0; their SDK tests skip on an
   older SDK);
   `examples/README.md` lists each one's label, id,
@@ -89,7 +95,7 @@ protocol model. A Python rewrite is planned in
   for every value of the others', one `through` test per parent of an
   example (OCPP's two: `websocket_example:offset=0` and `tcp`), a source
   for every session test, `tests/session-*.yaml`, the two `ws_inflate`
-  copies identical, and the PostgreSQL synthetic captures byte-for-byte
+  copies identical, and the PostgreSQL and Kafka synthetic captures byte-for-byte
   reproducible)
   and `test_sdk.py` (`validate`, `build` and `test --sanitize` on each
   one, then each parent's classification broken, which fails only the

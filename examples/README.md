@@ -97,7 +97,7 @@ A parent with a fixed header (Ethernet, UDP), or a TCP parent matched by
 port alone, is attached by the generated code (`parents[].classify`). TCP
 and IPv4 have a header of variable length, so the examples whose
 classification reads their payload (`tcp`, `tpkt`, `modbus`, `mongodb`,
-`postgresql`, `websocket`, `ocpp`, `smtp`, `ldap` and `dcerpc`) attach theirs in
+`postgresql`, `kafka`, `websocket`, `ocpp`, `smtp`, `ldap` and `dcerpc`) attach theirs in
 `<label>_hook_register_parents`. The UDP parents of `plugin.yaml` match the
 destination port only, so they classify requests, not the answers; the
 `tftp` and `snmp` hooks match either side.
@@ -116,6 +116,11 @@ destination port only, so they classify requests, not the answers; the
   data. The classifier recognizes PostgreSQL wire content on any TCP port;
   the session data reassembles each direction's message stream (below,
   "PostgreSQL").
+- `kafka`: every attribute, the parent registration and the session
+  data. The classifier recognizes Kafka wire content on any TCP port;
+  the session data reassembles each direction's frame stream and keeps a
+  pending-request table so a response gains its request context (below,
+  "Kafka").
 - `websocket`: every attribute, the parent registration and the session
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
@@ -166,6 +171,7 @@ with the same values.
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
 | `postgresql` | `classification-startup` | `tcp:dport=55432,sport=49152` (a startup packet on a non-standard port: wire content, not the port, claims the session) |
+| `kafka` | `produce-request` | `tcp:dport=29092,sport=49152` (a ProduceRequest on a non-standard port: wire content, not port 9092, claims the session) |
 | `ocpp` | `handshake-request` | `websocket_example:offset=0` (#96: the frame of `websocket`'s `handshake-request`, through `tcp:dport=80`, with OCPP-J 1.6's handshake offering `ocpp1.6` at WebSocket's first byte: WebSocket claims the session, then OCPP under it, both at the TCP payload) |
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
@@ -432,6 +438,100 @@ first bytes, after a sequence gap the partial message is dropped rather
 than resynchronized, and the extended query protocol's row values are not
 decoded. Query text beyond the leading keyword is never exported by
 design.
+
+## Kafka
+
+Not a port: the corpus has no Kafka model. `mmt-plugin init
+kafka_example --id 952 --parent tcp` made the project; then
+`plugin.yaml` got the attributes and session context, and
+`src/kafka_example_impl.c` their hooks and the parent registration. The
+Apache Kafka protocol guide ("The Network" and the per-API message
+schemas) is the specification the frames, packet tests, session tests
+and synthetic captures are packed from.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `kafka` | `kafka_example` | 952 | `tcp`, Kafka wire content on any port (hook) | the first complete frame that ends in a segment (request or response, declared length and frame count), request api key/name/version, correlation id, client id, declared topic count and first 3 topic names of Produce/Fetch/Metadata requests, and the response's first error code |
+
+Every attribute is a hook, without an offset: a Kafka frame may span TCP
+segments and several may share one, and a response carries no api key at
+all — its context exists only through correlation — so no `plugin.yaml`
+expression can read any of it. The id 952 is free in the third-party
+range, below the ports' 976-993.
+
+- **Wire format.** A frame is a big-endian int32 length prefix (not
+  counting itself), then the message. A request header v0/v1 is
+  api_key:int16, api_version:int16, correlation_id:int32 and a nullable
+  client id (int16 length, -1 for null). A response header v0 is the
+  correlation id alone.
+- **Classification.** The hook registers the classifier above TCP at
+  weight 4, before mmt-dpi's built-in dissectors, as the other stream
+  examples. A segment claims its session only on request-shaped wire
+  evidence: a complete first frame whose declared length is in range
+  (10 to 100 MiB, Kafka's default socket.request.max.bytes), whose
+  api key and version are in the supported non-flexible ranges —
+  Produce 0-8, Fetch 0-11, Metadata 0-8, ApiVersions 0-2 (flexible
+  versions, which carry tagged fields, are out of scope) — whose client
+  id is plausible printable ASCII, and whose api-specific body shape
+  checks out (Produce's acks and bounded topic count, Fetch's fixed
+  header and topic count, Metadata's topic count, ApiVersions' empty
+  body). Port 9092 is not trusted: wire content alone decides, on any
+  TCP port. A lone response-shaped first frame is not enough to claim
+  a session.
+- **Stream state.** After classification the session keeps each
+  direction's next TCP sequence number, the bytes of the frame being
+  received (at most 16384) and a pending-request table of at most 64
+  entries keyed by correlation id. A retransmitted segment reports
+  nothing; a gap desynchronizes the direction. A segment reports
+  the first complete frame that ends in it and `frame_count` counts
+  every complete frame that ends there. A sequence gap or a
+  capture-truncated segment desynchronizes the direction: where the
+  next frame starts is not provable, so nothing past the hole is
+  parsed.
+- **Correlation.** Each complete request pushes its correlation id,
+  api key and version onto the pending table. A response takes the
+  pending entry its correlation id matches — one to one, so a used
+  match is spent — and reports that request's api key, name and version
+  plus the response's first error code (Produce and Fetch: the first
+  partition's; Metadata: the first topic's; ApiVersions: the
+  response's own). An unmatched response reports only its direction,
+  type, declared length and correlation id — no request context and no
+  error code, because the error code's position depends on the
+  request's api key and version.
+- **Topics.** `topic_count` is the request's declared array size
+  (absent for a null "all topics" array); `topics` is the first 3
+  names, comma-separated, at most 63 bytes, each copied only when
+  completely within the contiguous bytes. Message payloads beyond the
+  header, topic names and the error code are never exported.
+- **Evaluation.** `examples/kafka/tests/make_pcaps.py` (stdlib only)
+  generates three deterministic synthetic captures: an ApiVersions /
+  Produce / Fetch / Metadata exchange on non-standard port 29092 with
+  the Produce request split just inside its body, a Metadata error
+  response (UNKNOWN_TOPIC_OR_PARTITION, code 3), and a negative-control
+  capture carrying HTTP, SSH, TLS, Modbus and MQTT streams, a
+  well-formed but unsupported request (DescribeConfigs, api_key 32) on
+  port 9092 itself, an orphan response — and a small positive Kafka
+  control on the evaluation port. `check_pcaps.sh` verifies the
+  committed captures are byte-for-byte reproducible, builds the plugin
+  and compares fields against `kafka`-decoded frames
+  (`--decode-as tcp.port==29092,kafka`), and `check_tshark_fields.py`
+  then checks no Kafka frame is malformed and that the requests' api
+  key, version, correlation id, client id, declared length and full
+  topic list and the responses' api key, correlation id, declared
+  length and first error code match tshark's. tshark is required: the
+  differential comparisons are the check. Run it with:
+
+  ```
+  MMT_BASE=<private prefix> bash examples/kafka/tests/check_pcaps.sh
+  ```
+
+Its limitations are the example's documented scope: non-flexible
+versions only (a flexible-version request is not classified), frames
+longer than 16384 bytes are read only from their first bytes, a
+sequence gap desynchronizes its direction rather than resynchronizing,
+and at most 64 unanswered requests are remembered (the oldest is
+evicted past that). A session joined mid-conversation only reports a
+request-shaped first frame.
 
 ## WebSocket
 

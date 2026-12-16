@@ -300,13 +300,14 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   weight 4, before mmt-dpi's built-in PostgreSQL classifier (weight 40);
   the built-in protocol and its registration are unchanged. A segment
   claims its session only on conservative wire evidence: a complete
-  SSLRequest, a complete protocol-3 startup packet with a `user`
-  parameter and well-formed NUL-terminated parameters, or a typed-message
-  stream whose type bytes, length fields and fixed message shapes are
-  consistent. No port list is needed: port 5432 and non-standard ports
-  are treated the same. The negative control below keeps HTTP, SSH, TLS,
-  Modbus and MQTT out even though some of their length bytes can look
-  plausible in isolation.
+  SSLRequest or GSSENCRequest, a complete protocol-3 startup packet with
+  a `user` parameter and well-formed NUL-terminated parameters, or a
+  typed-message stream with at least one structurally strong complete
+  message or at least two complete consistent typed messages. No port
+  list is needed: port 5432 and non-standard ports are treated the same.
+  The negative control below keeps HTTP, SSH, TLS, Modbus, MQTT and a
+  lone empty-CopyData-shaped binary stream out even though some of their
+  length bytes can look plausible in isolation.
 - **Stream state.** After classification the session keeps each
   direction's next TCP sequence number and the bytes of the message being
   received (at most 16384). A retransmitted segment reports nothing; a
@@ -341,15 +342,19 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   COPY data and a CREATE ROLE query split across TCP segments.
   `tests/session-scram-success.yaml` and `tests/session-scram-failure.yaml`
   cover a successful SCRAM-SHA-256 login and one ending in ErrorResponse
-  28P01. `tests/session-gssapi-refused.yaml` covers a GSSENCRequest the
-  backend refuses with `N` after the SSL refusal: its one-byte answer is
-  consumed and the cleartext startup that follows still parses.
-  `tests/session-gssapi-accepted.yaml` covers the `G` answer: the rest of
-  the stream is opaque, even bytes shaped like a query.
-  `tests/session-midstream-describe.yaml` covers a midstream session whose
-  first claimed packet is a frontend Describe of a named portal: the exact
-  message shape, not its length, decides the session's direction (a
-  backend DataRow of the same length must not claim it).
+  28P01. `tests/session-gssapi-first.yaml` covers a session whose very
+  first bytes are a GSSENCRequest refused with `N`: the startup that
+  follows parses, without marking the session as an SSLRequest one.
+  `tests/session-gssapi-refused.yaml` covers the same refusal after the
+  SSL refusal, and `tests/session-gssapi-accepted.yaml` covers the `G`
+  answer: the rest of the stream is opaque, even bytes shaped like a
+  query. `tests/session-midstream-describe.yaml` covers a midstream
+  session whose first claimed packet is a frontend Describe of a named
+  portal: the exact message shape, not its length, decides the session's
+  direction (a backend DataRow of the same length must not claim it).
+  `tests/session-midstream-execute.yaml` covers a midstream session whose
+  first claimed packet is a valid frontend Execute: it must not be
+  direction-inverted into a backend ErrorResponse.
 - **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
   deterministically writes the three committed captures in
   `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`
@@ -366,8 +371,9 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   failed login) classified 17/17 expected frames, with 15/15 message
   lengths, 5/5 authentication types, 2/2 startup users and the 28P01
   SQLSTATE agreeing. `negative-controls.pcap` adds a two-packet positive
-  control around representative HTTP, SSH, TLS, Modbus and MQTT streams:
-  both positive packets classified and no negative packet became
+  control around representative HTTP, SSH, TLS, Modbus and MQTT streams
+  and a binary stream whose only payload is exactly empty-CopyData-shaped
+  bytes: both positive packets classified and no negative packet became
   PostgreSQL. Run it with:
 
   ```

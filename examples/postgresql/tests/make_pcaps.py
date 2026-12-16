@@ -303,8 +303,9 @@ def scram_capture(path: Path) -> None:
 
 
 def negative_capture(path: Path) -> None:
-    """One capture with representative HTTP, SSH, TLS, Modbus and MQTT byte
-    streams. None is PostgreSQL; the plugin must claim no payload frame."""
+    """One capture with representative HTTP, SSH, TLS, Modbus, MQTT and
+    empty-CopyData-shaped byte streams. None is PostgreSQL; the plugin must
+    claim no payload frame."""
     pcap = Pcap()
 
     http = Connection(pcap, 49200, 8080)
@@ -338,9 +339,16 @@ def negative_capture(path: Path) -> None:
     mqtt.client(bytes([0x10, len(variable) + len(payload)]) + variable + payload)
     mqtt.server(bytes.fromhex("20 02 00 00"))
 
+    # Not PostgreSQL: one binary stream whose only payload is exactly shaped
+    # like an empty CopyData message. One weak fixed-length message must not
+    # be enough evidence to claim the session.
+    copy_shaped = Connection(pcap, 49206, 12345)
+    copy_shaped.open()
+    copy_shaped.client(bytes.fromhex("64 00 00 00 04"))
+
     # A small positive PostgreSQL control on the evaluation port. It gives the
-    # evaluation a non-empty expected set; every HTTP/SSH/TLS/Modbus/MQTT frame
-    # is outside its scope, so a false positive is a foreign classification.
+    # evaluation a non-empty expected set; every negative-control frame is
+    # outside its scope, so a false positive is a foreign classification.
     positive = Connection(pcap, 49205, SERVER_PORT)
     positive.open()
     positive.client(startup("control", "appdb"))

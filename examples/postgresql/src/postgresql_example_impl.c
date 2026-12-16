@@ -25,8 +25,9 @@
  *
  * Classification (postgresql_example_hook_register_parents, weight 4, before
  * mmt-dpi 1.10.x/1.11.x's built-in postgres classifier at weight 40): a
- * valid SSLRequest or startup packet, or a consistent typed-message stream,
- * claims its session on any TCP port. The built-in protocol remains
+ * valid SSLRequest, GSSENCRequest or startup packet, or a typed-message
+ * stream with structural or repeated-message evidence, claims its session on
+ * any TCP port. The built-in protocol remains
  * registered; this example has its own third-party label and id.
  *
  * Without a session (mmt-plugin test's packets behind Ethernet), the
@@ -151,56 +152,275 @@ static bool pg_length_valid(uint32_t length)
     return length >= 4 && length <= PG_MAX_MESSAGE;
 }
 
-/* A stricter shape used by recognition: the first message must carry enough
- * structure that random bytes are unlikely to pass. */
-static bool pg_shape_strong(uint8_t type, const uint8_t *p, uint32_t length)
-{
-    uint32_t body = length - 4, code, i, zeroes = 0;
+static bool pg_describe_shape(const uint8_t *body, unsigned n);
+static bool pg_datarow_shape(const uint8_t *body, unsigned n);
 
-    if (!pg_length_valid(length)) {
+/* Execute's body is the portal name as a NUL-terminated string and then the
+ * four-byte row limit. The name's terminator is therefore exactly five bytes
+ * before the body end; the row limit's bytes may be anything. */
+static bool pg_execute_shape(const uint8_t *body, unsigned n)
+{
+    unsigned i;
+
+    if (n < 5) {
         return false;
     }
-    switch (type) {
-    case 'R':
-        return body >= 4 && (code = pg_be32(p),
-               code == 0 || code == 2 || code == 3 || code == 5 || code == 7 || code == 8 || code == 9
-               || code == 10 || code == 11 || code == 12);
-    case 'Q':
-        return body >= 2 && p[body - 1] == 0 && (isalpha(p[0]) || p[0] == '/' || isspace(p[0]));
-    case 'C':
-        return body >= 2 && p[body - 1] == 0 && isprint(p[0]);
-    case 'T':
-        return body >= 2 && body >= 2 + (uint32_t)pg_be16(p) * 18;
-    case 'E':
-    case 'N':
-        if (body < 2 || p[body - 1] != 0) {
+    for (i = 0; i < n - 5; i++) {
+        if (body[i] == 0) {
             return false;
         }
-        for (i = 0; i < body; i++) {
-            if (p[i] == 0) {
-                zeroes++;
-            }
+    }
+    return body[n - 5] == 0;
+}
+
+/* ErrorResponse and NoticeResponse: one or more entries of a nonzero field
+ * code and a NUL-terminated string, then one final terminator NUL exactly at
+ * the body end. */
+static bool pg_error_shape(const uint8_t *body, unsigned n)
+{
+    unsigned pos = 0, end;
+    bool fields = false;
+
+    while (pos < n) {
+        if (body[pos] == 0) {
+            return fields && pos == n - 1;
         }
-        return zeroes >= 2;
-    case 'G':
-    case 'H':
-    case 'W':
-        return body >= 3 && p[0] <= 1 && body >= 3 + (uint32_t)pg_be16(p + 1) * 2;
-    case 'Z':
-        return length == 5 && (p[0] == 'I' || p[0] == 'T' || p[0] == 'E');
-    case '1': case '2': case '3': case 'I': case 'c':
-        return length == 4;
-    case 'K':
-        return length == 12;
-    case 'd':
-        return length >= 4;
+        fields = true;
+        pos++;
+        end = pos;
+        while (end < n && body[end] != 0) {
+            end++;
+        }
+        if (end >= n) {
+            return false;
+        }
+        pos = end + 1;
+    }
+    return false;
+}
+
+/* CopyInResponse, CopyOutResponse and CopyBothResponse: format byte 0 or 1,
+ * an int16 column count, then exactly two format bytes per column. */
+static bool pg_copy_response_shape(const uint8_t *body, unsigned n)
+{
+    int count;
+
+    if (n < 3 || body[0] > 1) {
+        return false;
+    }
+    count = (int16_t)pg_be16(body + 1);
+    return count >= 0 && n == 3 + (unsigned)count * 2;
+}
+
+/* ParameterStatus: a nonempty name and a value, both NUL-terminated, with
+ * the value's terminator exactly at the body end. */
+static bool pg_parameter_status_shape(const uint8_t *body, unsigned n)
+{
+    unsigned name_end = 0, value_end;
+
+    if (n < 3) {
+        return false;
+    }
+    while (name_end < n && body[name_end] != 0) {
+        name_end++;
+    }
+    if (name_end == 0 || name_end >= n) {
+        return false;
+    }
+    value_end = name_end + 1;
+    while (value_end < n && body[value_end] != 0) {
+        value_end++;
+    }
+    return value_end == n - 1;
+}
+
+/* Describe and Close have the same shape: 'S' or 'P', then the statement or
+ * portal name as a NUL-terminated string ending exactly at the body end. */
+static bool pg_named_shape(const uint8_t *body, unsigned n)
+{
+    unsigned i;
+
+    if (n < 2 || (body[0] != 'S' && body[0] != 'P') || body[n - 1] != 0) {
+        return false;
+    }
+    for (i = 1; i + 1 < n; i++) {
+        if (body[i] == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* RowDescription: a positive int16 field count and exactly that many fields,
+ * each a NUL-terminated name followed by its eighteen fixed bytes. */
+static bool pg_row_description_shape(const uint8_t *body, unsigned n)
+{
+    unsigned pos = 2, end;
+    int count, i;
+
+    if (n < 2) {
+        return false;
+    }
+    count = (int16_t)pg_be16(body);
+    if (count <= 0) {
+        return false;
+    }
+    for (i = 0; i < count; i++) {
+        end = pos;
+        while (end < n && body[end] != 0) {
+            end++;
+        }
+        if (end >= n) {
+            return false;
+        }
+        pos = end + 1;
+        if (n - pos < 18 || pg_be16(body + pos + 16) > 1) {
+            return false;
+        }
+        pos += 18;
+    }
+    return pos == n;
+}
+
+/* AuthenticationSASL's mechanism list: one or more nonempty NUL-terminated
+ * mechanism names, then one final terminator NUL exactly at the end. */
+static bool pg_sasl_mechanisms_shape(const uint8_t *body, unsigned n)
+{
+    unsigned pos = 0, end;
+    bool any = false;
+
+    while (pos < n) {
+        if (body[pos] == 0) {
+            return any && pos == n - 1;
+        }
+        end = pos;
+        while (end < n && body[end] != 0) {
+            end++;
+        }
+        if (end >= n || end == pos) {
+            return false;
+        }
+        any = true;
+        pos = end + 1;
+    }
+    return false;
+}
+
+/* An authentication request whose code is known and whose fixed part or
+ * SASL mechanism list is well formed. */
+static bool pg_auth_request_shape(const uint8_t *body, unsigned n)
+{
+    uint32_t code;
+
+    if (n < 4) {
+        return false;
+    }
+    code = pg_be32(body);
+    switch (code) {
+    case 0: case 2: case 3: case 7: case 9:
+        return n == 4;
+    case 5:
+        return n == 8;
+    case 8: case 11: case 12:
+        return n >= 4;
+    case 10:
+        return pg_sasl_mechanisms_shape(body + 4, n - 4);
     default:
         return false;
     }
 }
 
-/* A typed stream of at least one complete message; one trailing partial
- * message is tolerated because TCP segmentation can cut it anywhere. */
+/* A simple query is one NUL-terminated string. Its first byte is enough of
+ * the SQL grammar to keep arbitrary binary strings out. */
+static bool pg_query_shape(const uint8_t *body, unsigned n)
+{
+    unsigned i;
+
+    if (n < 2 || body[n - 1] != 0 || !(isalpha(body[0]) || body[0] == '/' || isspace(body[0]))) {
+        return false;
+    }
+    for (i = 0; i + 1 < n; i++) {
+        if (body[i] == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* The length constraints a type has in both directions. They are consistency
+ * evidence only, never enough evidence for a one-message stream by itself. */
+static bool pg_shape_consistent(uint8_t type, uint32_t length)
+{
+    switch (type) {
+    case '1': case '2': case '3': case 'I': case 'c': case 'n': case 's': case 'X':
+        return length == 4;
+    case 'K':
+        return length == 12;
+    case 'Z':
+        return length == 5;
+    default:
+        return true;
+    }
+}
+
+/* A structurally strong shape used by recognition. Fixed length alone is not
+ * structure: CopyData, CopyDone, EmptyQueryResponse, the completion messages,
+ * BackendKeyData, Flush and Sync are never strong evidence by themselves. */
+static bool pg_shape_strong(uint8_t type, const uint8_t *p, uint32_t length)
+{
+    unsigned body;
+
+    if (!pg_length_valid(length)) {
+        return false;
+    }
+    body = (unsigned)(length - 4);
+    switch (type) {
+    case 'R':
+        return pg_auth_request_shape(p, body);
+    case 'Q':
+        return pg_query_shape(p, body);
+    case 'T':
+        return pg_row_description_shape(p, body);
+    case 'E':
+        return pg_execute_shape(p, body) || pg_error_shape(p, body);
+    case 'N':
+        return pg_error_shape(p, body);
+    case 'G':
+    case 'H':
+    case 'W':
+        return pg_copy_response_shape(p, body);
+    case 'Z':
+        return length == 5 && (p[0] == 'I' || p[0] == 'T' || p[0] == 'E');
+    case 'D':
+        return pg_describe_shape(p, body) || pg_datarow_shape(p, body);
+    case 'S':
+        return pg_parameter_status_shape(p, body);
+    default:
+        return false;
+    }
+}
+
+/* The bytes after one or more complete messages may be the truncated head of
+ * the next typed message, never trailing noise. With fewer than five bytes
+ * only the type byte and the length's too-high bits can be checked. */
+static bool pg_partial_header_valid(const uint8_t *p, unsigned n)
+{
+    if (n == 0) {
+        return true;
+    }
+    if (!pg_type_valid(p[0])) {
+        return false;
+    }
+    if (n >= 2 && p[1] > 0x3f) {
+        return false; /* PG_MAX_MESSAGE is 0x3fffffff */
+    }
+    return n < 5 || pg_length_valid(pg_be32(p + 1));
+}
+
+/* A typed stream may claim only on structure or repetition: at least one
+ * complete structurally strong message, or at least two complete consistent
+ * typed messages. One trailing partial message is tolerated because TCP
+ * segmentation can cut it anywhere. */
 static bool pg_recognize_typed(const uint8_t *p, unsigned n)
 {
     unsigned pos = 0, complete = 0;
@@ -214,6 +434,9 @@ static bool pg_recognize_typed(const uint8_t *p, unsigned n)
         if (!pg_type_valid(type) || !pg_length_valid(length)) {
             break;
         }
+        if (!pg_shape_consistent(type, length)) {
+            return false;
+        }
         if (total > n - pos) {
             break; /* a trailing partial message */
         }
@@ -223,20 +446,20 @@ static bool pg_recognize_typed(const uint8_t *p, unsigned n)
         complete++;
         pos += (unsigned)total;
     }
-    if (complete == 0 || !strong) {
+    if (complete == 0 || (!strong && complete < 2)) {
         return false;
     }
-    if (pos == n) {
-        return true;
-    }
-    /* Bytes after the complete messages must be the start of another valid
-       typed message: a segment boundary, not trailing noise. */
-    return n - pos < 5 || (pg_type_valid(p[pos]) && pg_length_valid(pg_be32(p + pos + 1)));
+    return pg_partial_header_valid(p + pos, n - pos);
 }
 
 static bool pg_ssl_request_at(const uint8_t *p, unsigned n)
 {
     return n >= 8 && pg_be32(p) == 8 && pg_be32(p + 4) == 80877103u;
+}
+
+static bool pg_gss_request_at(const uint8_t *p, unsigned n)
+{
+    return n >= 8 && pg_be32(p) == 8 && pg_be32(p + 4) == 80877104u;
 }
 
 /* The untyped startup packet: length, protocol 3.x, then NUL-terminated
@@ -1022,17 +1245,7 @@ static bool pg_command_complete_shape(const uint8_t *body, unsigned n)
  * NUL would end the name before the body does, leaving trailing bytes. */
 static bool pg_describe_shape(const uint8_t *body, unsigned n)
 {
-    unsigned i;
-
-    if (n < 2 || (body[0] != 'S' && body[0] != 'P') || body[n - 1] != 0) {
-        return false;
-    }
-    for (i = 1; i + 1 < n; i++) {
-        if (body[i] == 0) {
-            return false;
-        }
-    }
-    return true;
+    return pg_named_shape(body, n);
 }
 
 /* A backend DataRow's body is an int16 field count and exactly that many
@@ -1092,10 +1305,37 @@ static int pg_first_typed_side(const uint8_t *p, unsigned n)
     case 'G': case 'W': case '1': case '2': case '3': case 'n': case 's': case 't': case 'v':
         return 0;
     case 'H':
+        /* Flush has no body; a longer H is backend CopyOutResponse only when
+         * its exact format/count shape holds. */
+        if (length == 4) {
+            return 1;
+        }
+        if (body <= n - 5 && pg_copy_response_shape(p + 5, body)) {
+            return 0;
+        }
+        return -1;
     case 'S':
-        return length == 4 ? 1 : 0;
+        /* Sync has no body; a longer S is backend ParameterStatus only when
+         * its exact name/value shape holds. */
+        if (length == 4) {
+            return 1;
+        }
+        if (body <= n - 5 && pg_parameter_status_shape(p + 5, body)) {
+            return 0;
+        }
+        return -1;
     case 'E':
-        return length == 4 ? 1 : 0;
+        /* Execute (frontend) and ErrorResponse (backend) share E. Length 4
+         * is invalid for both, and only exactly one provable shape decides. */
+        if (body <= n - 5) {
+            bool execute = pg_execute_shape(p + 5, body);
+            bool error = pg_error_shape(p + 5, body);
+
+            if (execute != error) {
+                return execute ? 1 : 0;
+            }
+        }
+        return -1;
     case 'D':
         /* Describe (frontend) and DataRow (backend) share the type letter.
          * Only an exact shape decides: a length alone proves nothing, a
@@ -1113,13 +1353,15 @@ static int pg_first_typed_side(const uint8_t *p, unsigned n)
         return -1;
     case 'C':
         if (body <= n - 5) {
+            /* A known CommandComplete tag stays backend even when its first
+             * byte is S (SET, SHOW, SELECT); otherwise only an exact Close
+             * shape proves the frontend side. Neither shape proves nothing. */
             if (pg_command_complete_shape(p + 5, body)) {
                 return 0;
             }
-            if (body >= 2 && (p[5] == 'S' || p[5] == 'P')) {
+            if (pg_named_shape(p + 5, body)) {
                 return 1;
             }
-            return 0;
         }
         return -1;
     default:
@@ -1192,8 +1434,8 @@ static mmt_classify_verdict_t pg_own(ipacket_t *ipacket, unsigned previous_index
 
 /*
  * After TCP: PostgreSQL on any port only when its wire content is
- * conservative enough: SSLRequest, a valid startup packet, or typed messages
- * whose type and length fields form a consistent stream.
+ * conservative enough: SSLRequest, GSSENCRequest, a valid startup packet, or
+ * typed messages with structural or repeated-message evidence.
  */
 static mmt_classify_verdict_t classify_after_tcp(ipacket_t *ipacket, unsigned previous_index)
 {
@@ -1208,7 +1450,8 @@ static mmt_classify_verdict_t classify_after_tcp(ipacket_t *ipacket, unsigned pr
     if (!pg_segment_at(ipacket, previous_index, &seg) || seg.n == 0) {
         return MMT_CLASSIFY_SKIP;
     }
-    if (pg_ssl_request_at(seg.p, seg.n) || pg_startup_valid(seg.p, seg.n, &used)) {
+    if (pg_ssl_request_at(seg.p, seg.n) || pg_gss_request_at(seg.p, seg.n)
+        || pg_startup_valid(seg.p, seg.n, &used)) {
         side = 1;
         startup = true;
     } else if (pg_recognize_typed(seg.p, seg.n)) {
@@ -1287,7 +1530,7 @@ static int pg_alone_side(const uint8_t *p, unsigned n)
     unsigned used;
     int side;
 
-    if (pg_ssl_request_at(p, n) || pg_startup_valid(p, n, &used)) {
+    if (pg_ssl_request_at(p, n) || pg_gss_request_at(p, n) || pg_startup_valid(p, n, &used)) {
         return PG_CLIENT;
     }
     side = pg_first_typed_side(p, n);
@@ -1309,7 +1552,7 @@ static void pg_parse_alone(const uint8_t *p, unsigned n, struct pg_view *view)
     int side = pg_alone_side(p, n);
     unsigned role = side == PG_SERVER ? PG_SERVER : PG_CLIENT;
     unsigned used;
-    bool midstream = !(pg_ssl_request_at(p, n) || pg_startup_valid(p, n, &used));
+    bool midstream = !(pg_ssl_request_at(p, n) || pg_gss_request_at(p, n) || pg_startup_valid(p, n, &used));
 
     pg_init_session(&s, midstream, 0);
     d = &s.dir[role];

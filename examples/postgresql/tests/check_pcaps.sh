@@ -63,4 +63,4 @@ python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
     --expect-filter 'pgsql' --scope-filter 'tcp.port == 55432' \
     --decode-as tcp.port==55432,pgsql \
     --synthetic >/dev/null || fail "negative-control evaluation"
-echo "PASS: no HTTP, SSH, TLS, Modbus or MQTT packet is classified as PostgreSQL"
+echo "PASS: no HTTP, SSH, TLS, Modbus, MQTT or empty-CopyData-shaped packet is classified as PostgreSQL"

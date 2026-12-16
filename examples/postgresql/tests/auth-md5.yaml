@@ -1,0 +1,66 @@
+# Packet test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/auth-md5"
+model: "postgresql"
+summary: "An AuthenticationMD5Password request with salt 01020304"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP"
+  source: "PostgreSQL 17 documentation chapter 55: PostgreSQL frontend/backend messages over TCP"
+bytes:
+  - "52 00 00 00 0c 00 00 00 05 01 02 03 04"
+bytes_source: "packed from PostgreSQL 17 documentation chapter 55, the message layouts named in the sources below"
+expect:
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the direction of this message in PostgreSQL 17 documentation chapter 55"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+      text: "Authentication request"
+      source: "the message kind in PostgreSQL 17 documentation chapter 55"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 4
+      value: 12
+      source: "the message length field of PostgreSQL 17 documentation section 55.1"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "1 complete message(s) end in the segment"
+    - name: "auth_type"
+      type: "MMT_U32_DATA"
+      offset: 5
+      length: 4
+      value: 5
+      source: "PostgreSQL 17 documentation section 55.2: AuthenticationMD5Password code 5"
+    - name: "auth_method"
+      type: "MMT_STRING_DATA"
+      offset: 5
+      length: 4
+      value: "6d 64 35"
+      text: "md5"
+      source: "AuthenticationMD5Password, normalized to md5"
+    - name: "auth_result"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a request is not yet an authentication result"

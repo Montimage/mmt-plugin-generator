@@ -2,8 +2,9 @@
 
 The 16 example models of the Java tool (`plugins/*_plugin`), ported to
 mmt-plugin projects (plan task T5.1, `docs/design/workflow-redesign.md`),
-and eleven plugins written with the tool: Modbus/TCP (#183, below,
-"Modbus/TCP"), WebSocket (RFC 6455, #40, below, "WebSocket"), OCPP
+and twelve plugins written with the tool: Modbus/TCP (#183, below,
+"Modbus/TCP"), PostgreSQL (#192, below, "PostgreSQL"), WebSocket (RFC
+6455, #40, below, "WebSocket"), OCPP
 1.6-J (#41, below, "OCPP 1.6-J"), the MQTT extension (#185, below,
 "MQTT extension"), the S7comm extension (#184, below, "S7comm
 extension") and the six of US26 batch 3 (#178-#181, below, "US26 batch
@@ -25,9 +26,9 @@ Each directory is a project:
   (`tests/corpus/models/<name>/model.pdl`, the Java tool's
   `plugins/<name>_plugin` byte for byte); the table below lists what
   changed after that. Its first line still names `plugins/<name>_plugin`.
-  The Modbus, WebSocket, OCPP, MQTT extension, S7comm extension and
-  batch-3 examples were written from their specifications or protocol
-  descriptions, after `mmt-plugin init`.
+  The Modbus, PostgreSQL, WebSocket, OCPP, MQTT extension, S7comm
+  extension and batch-3 examples were written from their specifications
+  or protocol descriptions, after `mmt-plugin init`.
 - `plugin.lock` and `generated/`: written by `mmt-plugin generate`, and
   committed, so that `generate --check` shows when they are stale.
 - `src/<label>_impl.c`: the hooks that the generated header declares.
@@ -36,12 +37,13 @@ Each directory is a project:
   example's are RFC 6455's examples, the OCPP example's OCPP-J 1.6
   messages, the Modbus example's ADUs of the cyberlab and public captures
   named in them, the MQTT extension's lab capture frames, the S7comm
-  extension's lab and public capture frames, and the batch-3 examples'
+  extension's lab and public capture frames, the PostgreSQL example's
+  messages packed from its specification, and the batch-3 examples'
   frames of the batch-3 traces or bytes packed from the RFCs). Their
   expected values come from the protocol specifications, by the rules of
   `tests/corpus/README.md`; each one names its source. In an example with a
   parent, one of them also runs through it (`through`, below). The Modbus,
-  WebSocket, OCPP, SMTP and DCE/RPC examples also have session tests,
+  PostgreSQL, WebSocket, OCPP, SMTP and DCE/RPC examples also have session tests,
   `tests/session-*.yaml` (#99): TCP sessions, packet by packet, written
   from the same specifications.
 - `.gitignore`: `build/`.
@@ -95,7 +97,7 @@ A parent with a fixed header (Ethernet, UDP), or a TCP parent matched by
 port alone, is attached by the generated code (`parents[].classify`). TCP
 and IPv4 have a header of variable length, so the examples whose
 classification reads their payload (`tcp`, `tpkt`, `modbus`, `mongodb`,
-`websocket`, `ocpp`, `smtp`, `ldap` and `dcerpc`) attach theirs in
+`postgresql`, `websocket`, `ocpp`, `smtp`, `ldap` and `dcerpc`) attach theirs in
 `<label>_hook_register_parents`. The UDP parents of `plugin.yaml` match the
 destination port only, so they classify requests, not the answers; the
 `tftp` and `snmp` hooks match either side.
@@ -110,6 +112,10 @@ destination port only, so they classify requests, not the answers; the
   data. The classifier keeps port 502 and recognizes well-formed MBAP
   content on another TCP port; the session data remembers the request
   direction (below, "Modbus/TCP").
+- `postgresql`: every attribute, the parent registration and the session
+  data. The classifier recognizes PostgreSQL wire content on any TCP port;
+  the session data reassembles each direction's message stream (below,
+  "PostgreSQL").
 - `websocket`: every attribute, the parent registration and the session
   data, which follow the TCP session (below, "WebSocket").
 - `ocpp`: the same, with its own WebSocket framing and the CALLs waiting
@@ -159,6 +165,7 @@ with the same values.
 | `mongodb` | `op-msg-ping` | `tcp:dport=27017` |
 | `ndn` | `interest` | `ethernet:ethertype=0x8624` |
 | `ocpp` | `call-boot-notification` | `tcp:dport=80` (one segment, its own session, no handshake: the OCPP-J array shape claims it; 80 is a `ws` URI's default port, RFC 6455 section 3) |
+| `postgresql` | `classification-startup` | `tcp:dport=55432,sport=49152` (a startup packet on a non-standard port: wire content, not the port, claims the session) |
 | `ocpp` | `handshake-request` | `websocket_example:offset=0` (#96: the frame of `websocket`'s `handshake-request`, through `tcp:dport=80`, with OCPP-J 1.6's handshake offering `ocpp1.6` at WebSocket's first byte: WebSocket claims the session, then OCPP under it, both at the TCP payload) |
 | `quic` | `initial-prefix` | `udp:dport=443` |
 | `radius` | `access-request` | `udp:dport=1812` |
@@ -269,6 +276,162 @@ direction-ambiguous length-6 read response) and non-Modbus payloads on
 the same port. They do not cover a segmented ADU (not
 reassembled, above), a segment with several ADUs (the first is reported)
 or broadcast unit identifier 0.
+
+## PostgreSQL
+
+Not a port: the corpus has no PostgreSQL model. `mmt-plugin init
+postgresql_example --id 951 --parent tcp` made the project; then
+`plugin.yaml` got the attributes and session context, and
+`src/postgresql_example_impl.c` their hooks and the parent registration.
+PostgreSQL 17 documentation chapter 55 (Frontend/Backend Protocol) is the
+specification the messages, packet tests, session tests and synthetic
+captures are packed from.
+
+| example | label | id | parent | what it reports |
+|---|---|---|---|---|
+| `postgresql` | `postgresql_example` | 951 | `tcp`, PostgreSQL wire content on any port (hook) | the first complete message that ends in a segment (type, length and count), startup `user` and `database`, whether an SSLRequest was seen, authentication method and result, ErrorResponse SQLSTATE and class, a simple query's leading keyword only, CopyOutResponse and CopyData byte counts, and CommandComplete's tag and row count |
+
+Every attribute is a hook, without an offset: a PostgreSQL message may
+span TCP segments and several may share one, so where its fields are
+depends on the stream, which no `plugin.yaml` expression can read. The id
+951 is free in the third-party range, below the ports' 976-993.
+
+- **Classification.** The hook registers the classifier above TCP at
+  weight 4, before mmt-dpi's built-in PostgreSQL classifier (weight 40);
+  the built-in protocol and its registration are unchanged. A segment
+  claims its session only on conservative wire evidence: a complete
+  SSLRequest or GSSENCRequest, a complete protocol-3 startup packet with
+  a `user` parameter and well-formed NUL-terminated parameters, or a
+  typed-message stream with at least one structurally strong complete
+  message or at least two complete consistent typed messages. No port
+  list is needed: port 5432 and non-standard ports are treated the same.
+  The negative control below keeps HTTP, SSH, TLS, Modbus, MQTT and a
+  lone empty-CopyData-shaped binary stream out even though some of their
+  length bytes can look plausible in isolation.
+- **Stream state.** After classification the session keeps each
+  direction's next TCP sequence number and the bytes of the message being
+  received (at most 16384). A retransmitted segment reports nothing; a
+  gap drops the partial message before it. A segment reports the first
+  complete message that ends in it and `message_count` counts every
+  complete message that ends there. CopyData is counted as its payload
+  bytes arrive, so a multi-thousand-row COPY stream split over segments
+  still has correct `copy_bytes` and cumulative `copy_total_bytes`.
+  A capture-truncated segment (fewer bytes captured than the IP length
+  says were on the wire) is accounted by positions, never parsed at a
+  wrong offset: bytes missing inside the current message are dropped
+  within it, so the stream stays aligned and their CopyData positions
+  count as wire bytes; bytes missing anywhere else lose the direction.
+  A message incomplete that way is parsed only up to its contiguous
+  captured prefix (as it already is past the 16384-byte buffer), and a
+  body-derived string is reported only when it is provably complete
+  within those bytes: a CommandComplete tag and its row count only with
+  the tag's NUL terminator, a query keyword only with the byte that ends
+  it — a prefix cut short inside either is reported as nothing, never
+  as a shorter value. Authentication state also interprets a frontend
+  `p` message as a password, SASLInitialResponse or SASLResponse, as the
+  protocol makes that type byte contextual.
+- **Attributes and privacy.** `ssl_request` is a session fact: once the
+  negotiation is known it is reported on later packets too (1 after an
+  SSLRequest, 0 after a cleartext startup without one). `auth_type` is
+  the numeric PostgreSQL authentication code; `auth_method` is a short
+  normalized name (`md5`, `cleartext`, `scram-sha-256`). `auth_result` is
+  `AuthenticationOk` (only the authentication request whose code is 0 —
+  AuthenticationSASLFinal ends the SASL exchange, not the authentication)
+  or `ErrorResponse`, and the failure is reported only with evidence of
+  authentication: the session is in its startup phase (it never is for a
+  session joined midstream, unless one of its authentication requests is
+  seen), or the error's SQLSTATE class is 28, the authentication-specific
+  one; an ordinary query's error is never an authentication result. An
+  ErrorResponse also exposes
+  `sqlstate` (for example `28P01`) and `sqlstate_class` (`28`). A simple
+  query exports only `query_keyword`: the first SQL keyword, plus a fixed
+  object keyword for CREATE, ALTER and DROP (`CREATE ROLE`, for example).
+  Identifiers, literals, passwords, query parameters and the remainder of
+  the query text are never copied into an attribute. This privacy limit
+  is deliberate and is why the capture evaluation accepts the documented
+  `query_keyword` drift from tshark's full `pgsql.query` field.
+- **Packet and session tests.** `tests/*.yaml` covers SSLRequest,
+  startup parameters, MD5 and SCRAM authentication requests,
+  AuthenticationOk, a 28P01 authentication failure, SELECT and CREATE
+  ROLE keyword extraction, CopyOutResponse, CopyData, and CommandComplete
+  row counts. `tests/session-md5-auth.yaml` covers TLS refusal, MD5
+  login and several messages sharing one segment on non-standard port
+  55432. `tests/session-copy-create-role.yaml` covers cleartext startup,
+  COPY data and a CREATE ROLE query split across TCP segments.
+  `tests/session-scram-success.yaml` and `tests/session-scram-failure.yaml`
+  cover a successful SCRAM-SHA-256 login and one ending in ErrorResponse
+  28P01. `tests/session-gssapi-first.yaml` covers a session whose very
+  first bytes are a GSSENCRequest refused with `N`: the startup that
+  follows parses, without marking the session as an SSLRequest one.
+  `tests/session-gssapi-refused.yaml` covers the same refusal after the
+  SSL refusal, and `tests/session-gssapi-accepted.yaml` covers the `G`
+  answer: the rest of the stream is opaque, even bytes shaped like a
+  query. `tests/session-midstream-describe.yaml` covers a midstream
+  session whose first claimed packet is a frontend Describe of a named
+  portal: the exact message shape, not its length, decides the session's
+  direction (a backend DataRow of the same length must not claim it).
+  `tests/session-midstream-execute.yaml` covers a midstream session whose
+  first claimed packet is a valid frontend Execute: it must not be
+  direction-inverted into a backend ErrorResponse.
+  `tests/session-midstream-command-complete.yaml` covers the converse: a
+  backend CommandComplete of START TRANSACTION must not be read as a
+  frontend Close merely because the type letter and C-string shape overlap.
+  `tests/session-midstream-error.yaml` covers a session joined midstream
+  whose ordinary query ErrorResponse (42P01) is not an authentication
+  result, and `tests/session-scram-final-error.yaml` covers an
+  AuthenticationSASLFinal that is not AuthenticationOk: the ErrorResponse
+  28P01 after it is the authentication's failure.
+- **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
+  deterministically writes the five committed captures in
+  `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`
+  first checks that regeneration is byte-for-byte stable, builds the
+  plugin against `MMT_BASE`, and runs
+  `skills/mmt-plugin-generator/scripts/pcap_eval.py`. On this change it
+  passed: `postgresql-md5-copy.pcap` (TLS refused, MD5 login, SELECT,
+  COPY TO STDOUT of 1,000 rows, CREATE ROLE) classified 27/27 expected
+  frames, with 19/19 message lengths, 2/2 authentication types, 1/1
+  startup user and 3/3 command tags agreeing with tshark; only the
+  intentional full-query/keyword drift is accepted. The COPY stream
+  totals 13,893 CopyData payload bytes and the COPY completion row count
+  is 1,000. `postgresql-scram-auth.pcap` (successful SCRAM login and a
+  failed login) classified 17/17 expected frames, with 15/15 message
+  lengths, 5/5 authentication types, 2/2 startup users and the 28P01
+  SQLSTATE agreeing. `postgresql-truncated-copy.pcap` is the MD5/COPY
+  scenario with one COPY segment capture-truncated (600 of its 997
+  payload bytes captured, the hole inside one CopyData message): the
+  stream must stay aligned across it — the COPY 1000 completion is read,
+  the copy byte count reaches the stream's whole 13,893 payload bytes
+  and the CREATE ROLE after it still completes — which
+  `tests/unit/examples/test_sdk.py`'s
+  `test_postgresql_copy_reassembly_survives_a_capture_truncated_segment`
+  checks (tshark is no reference there: its own reassembly breaks on the
+  same hole). `postgresql-holed-messages.pcap` puts two capture holes
+  inside non-CopyData messages: one frame is capture-truncated inside a
+  simple query's leading keyword (the wire keyword is SELECT, the
+  capture keeps only SEL of it), one inside a CommandComplete's row
+  digits (the wire tag is COPY 1000, the capture keeps only COPY 10 of
+  it, neither the rest of the digits nor the NUL). Neither message's
+  body-derived strings may be reported — never the shorter prefix —
+  while the complete messages past the holes are still read, which
+  `tests/unit/examples/test_sdk.py`'s
+  `test_postgresql_holed_messages_report_no_unproven_strings` checks.
+  `negative-controls.pcap` adds a two-packet positive
+  control around representative HTTP, SSH, TLS, Modbus and MQTT streams
+  and a binary stream whose only payload is exactly empty-CopyData-shaped
+  bytes: both positive packets classified and no negative packet became
+  PostgreSQL. Run it with:
+
+  ```
+  MMT_BASE=<private prefix> bash examples/postgresql/tests/check_pcaps.sh
+  ```
+
+Its limitations are the example's documented scope: cleartext PostgreSQL
+only (an accepted SSL or GSSAPI encryption response makes the rest of the
+stream opaque), messages longer than 16384 bytes are read only from their
+first bytes, after a sequence gap the partial message is dropped rather
+than resynchronized, and the extended query protocol's row values are not
+decoded. Query text beyond the leading keyword is never exported by
+design.
 
 ## WebSocket
 

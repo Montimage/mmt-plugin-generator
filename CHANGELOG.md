@@ -9,6 +9,26 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- `examples/postgresql` (#192): a PostgreSQL frontend/backend example
+  plugin, `postgresql_example` (id 951, SDK profile 1.10.2). Its hook
+  classifier recognizes conservative wire content on any TCP port (a
+  valid SSLRequest or startup packet, or consistent typed messages), ahead
+  of mmt-dpi's built-in PostgreSQL classifier but without unregistering
+  it. Session state reassembles each direction across TCP segmentation
+  and tracks retransmissions, SSL negotiation, authentication state and
+  cumulative CopyData bytes. Hook-extracted attributes cover message
+  type/length/count, startup user and database, SSLRequest seen,
+  authentication method/result, ErrorResponse SQLSTATE and class,
+  CopyOutResponse, per-segment and total CopyData byte counts, and
+  CommandComplete tag/row count. Simple queries expose only the leading
+  keyword (plus a fixed object keyword such as `CREATE ROLE`), never
+  query text. Packet and session tests cover MD5, SCRAM, authentication
+  failure, COPY and CREATE ROLE; `tests/make_pcaps.py` deterministically
+  generates the committed synthetic captures, and `tests/check_pcaps.sh`
+  validates them against tshark and HTTP/SSH/TLS/Modbus/MQTT negative
+  controls. `examples/README.md` documents the design, privacy limit,
+  evaluation and limitations.
+
 - `examples/modbus` (#183, extended by #189): a Modbus/TCP example
   plugin, `modbus_example` (id 950, SDK profile 1.11.0). It keeps its
   TCP-port-502 behavior and, on another TCP port, classifies only

@@ -1,7 +1,8 @@
 """The examples (plan T5.1, #28: "CI builds and tests every ported
 example"; the WebSocket example, #40; the OCPP 1.6-J example, #41; the
-Modbus/TCP example, #183; the S7comm extension example, #184; the MQTT
-extension example, #185; the batch-3 examples, #178-#181) against a real
+Modbus/TCP example, #183; the PostgreSQL example, #192; the S7comm extension
+example, #184; the MQTT extension example, #185; the batch-3 examples,
+#178-#181) against a real
 mmt-dpi SDK.
 
 Each ``examples/<name>/`` project is copied, without its ``build/``, to a
@@ -86,6 +87,7 @@ HOOKED = {
     "mongodb": ("PROTO_TCP", "PROTO_UDP"),
     "tcp": ("PROTO_IP", "PROTO_IPV6"),
     "ocpp": ("PROTO_TCP", "PROTO_UDP"),
+    "postgresql": ("PROTO_TCP", "PROTO_UDP"),
     "smtp": ("PROTO_TCP", "PROTO_UDP"),
     "snmp": ("PROTO_UDP", "PROTO_TCP"),
     "tftp": ("PROTO_UDP", "PROTO_TCP"),
@@ -204,7 +206,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 27
+    assert len(NAMES) == 28
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS
@@ -326,6 +328,149 @@ def test_mqtt_ext_parsing_stops_before_ethernet_padding(
     assert attributes["remaining_length"]["values"] == {"3": 1}
 
 
+@pytest.mark.parametrize("project", ["postgresql"], indirect=True)
+def test_postgresql_copy_reassembly_survives_a_capture_truncated_segment(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The committed ``postgresql-truncated-copy.pcap`` (#192): one COPY
+    segment's 997 payload bytes on the wire are captured only for their
+    first 600, the hole entirely inside one CopyData message. The stream
+    must stay aligned across it: the COPY 1000 completion is read, the copy
+    byte count reaches the stream's whole 13893 payload bytes (the hole's
+    CopyData positions count as the wire bytes they are) and the CREATE
+    ROLE after the COPY still completes. tshark is not the reference here:
+    its own reassembly breaks on the same hole, so the check is the
+    plugin's values, not a drift comparison."""
+    sdk, cc = str(_sdk()), _cc()
+    code, doc = _json(capsys, "build", "--sdk", sdk, "--cc", cc)
+    assert code == 0, (doc["error"], doc["diagnostics"])
+
+    capture = project / "tests" / "pcaps" / "postgresql-truncated-copy.pcap"
+    out = tmp_path / "truncated-eval"
+    script = REPO / "skills" / "mmt-plugin-generator" / "scripts" / "pcap_eval.py"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--sdk",
+            sdk,
+            "--plugin",
+            str(project / "build" / "mmtp_postgresql_example.so"),
+            "--label",
+            "postgresql_example",
+            "--parent",
+            "tcp:dport=55432",
+            "--capture",
+            str(capture),
+            "--out",
+            str(out),
+            "--cc",
+            cc,
+            "--synthetic",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    report = json.loads((out / "report.json").read_text())
+    assert report["verdict"] == "PASS", report
+
+    plugin = json.loads((out / "plugin.json").read_text())
+    attributes = plugin["attributes"]
+    assert attributes["command_tag"]["values"]["COPY 1000"] == 1
+    assert attributes["command_tag"]["values"]["CREATE ROLE"] == 1
+    assert attributes["command_rows"]["values"]["1000"] == 1
+
+    # The per-frame dump: the session's copy byte count reaches the stream's
+    # whole 13893 payload bytes, and so does the sum of the per-frame copy
+    # contributions — the truncated frame's 397 uncaptured bytes counted as
+    # the wire bytes they are (without them the sum would be 13496).
+    rows = [json.loads(line) for line in (out / "frames.jsonl").read_text().splitlines()]
+    totals = [
+        int(row["attributes"]["copy_total_bytes"])
+        for row in rows
+        if "copy_total_bytes" in row["attributes"]
+    ]
+    assert totals and max(totals) == 13893, totals
+    contributions = sum(
+        int(row["attributes"]["copy_bytes"]) for row in rows if "copy_bytes" in row["attributes"]
+    )
+    assert contributions == 13893, rows
+
+
+@pytest.mark.parametrize("project", ["postgresql"], indirect=True)
+def test_postgresql_holed_messages_report_no_unproven_strings(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The committed ``postgresql-holed-messages.pcap`` (#192): one frame is
+    capture-truncated inside a simple query's leading keyword (the wire
+    keyword is SELECT, the capture keeps only SEL of it) and one inside a
+    CommandComplete's row digits (the wire tag is COPY 1000, the capture
+    keeps only COPY 10 of it, neither the rest of the digits nor the NUL).
+    Neither message's body-derived strings are provably complete, so nothing
+    may be reported for them — never the shorter prefix — while their
+    header-derived message type and length still are, and the complete
+    messages past the holes are read because the holes lie inside their
+    messages. tshark is not the reference here: its own reassembly breaks
+    on the same holes, so the check is the plugin's values."""
+    sdk, cc = str(_sdk()), _cc()
+    code, doc = _json(capsys, "build", "--sdk", sdk, "--cc", cc)
+    assert code == 0, (doc["error"], doc["diagnostics"])
+
+    capture = project / "tests" / "pcaps" / "postgresql-holed-messages.pcap"
+    out = tmp_path / "holed-eval"
+    script = REPO / "skills" / "mmt-plugin-generator" / "scripts" / "pcap_eval.py"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--sdk",
+            sdk,
+            "--plugin",
+            str(project / "build" / "mmtp_postgresql_example.so"),
+            "--label",
+            "postgresql_example",
+            "--parent",
+            "tcp:dport=55432",
+            "--capture",
+            str(capture),
+            "--out",
+            str(out),
+            "--cc",
+            cc,
+            "--synthetic",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    report = json.loads((out / "report.json").read_text())
+    assert report["verdict"] == "PASS", report
+
+    plugin = json.loads((out / "plugin.json").read_text())
+    attributes = plugin["attributes"]
+    # Only the complete messages past the holes report their strings: no
+    # SEL or SELECT from the holed query, no COPY 10 or COPY 1000 (and no
+    # row count 10 or 1000) from the holed completion.
+    assert attributes["query_keyword"]["values"] == {"INSERT": 1}
+    assert attributes["command_tag"]["values"] == {"INSERT 0 1": 1, "UPDATE 5": 1}
+    assert attributes["command_rows"]["values"] == {"1": 1, "5": 1}
+
+    # The per-frame dump: the holed query (its wire length is 41) and the
+    # holed completion (14) still report their header-derived message type
+    # and length, but neither body-derived string.
+    rows = [json.loads(line) for line in (out / "frames.jsonl").read_text().splitlines()]
+    (holed_query,) = [r for r in rows if r["attributes"].get("message_length") == "41"]
+    assert holed_query["attributes"]["message_type"] == "Simple query"
+    assert "query_keyword" not in holed_query["attributes"], holed_query
+    (holed_command,) = [r for r in rows if r["attributes"].get("message_length") == "14"]
+    assert holed_command["attributes"]["message_type"] == "Command complete"
+    assert "command_tag" not in holed_command["attributes"], holed_command
+    assert "command_rows" not in holed_command["attributes"], holed_command
+
+
 def _break_parent(project: Path, how: str) -> None:
     """Remove the example's parent classification, or make it wrong."""
     if how in ("hook", "deferred"):
@@ -375,7 +520,7 @@ def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
     assert [p for p in failed if "session" not in p] == failed[:1], doc["result"]["packets"]
     assert "through" in failed[0], doc["result"]["packets"]
     sessions = [p for p in failed if "session" in p]
-    has_sessions = project.name in ("dcerpc", "modbus", "ocpp", "smtp", "websocket")
+    has_sessions = project.name in ("dcerpc", "modbus", "ocpp", "postgresql", "smtp", "websocket")
     assert bool(sessions) == has_sessions, failed
     for session in sessions:
         # Its packets of the plugin's are not classified any more.

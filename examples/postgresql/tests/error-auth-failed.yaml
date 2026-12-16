@@ -1,0 +1,74 @@
+# Packet test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/error-auth-failed"
+model: "postgresql"
+summary: "An ErrorResponse for a failed password authentication, SQLSTATE 28P01"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP"
+  source: "PostgreSQL 17 documentation chapter 55: PostgreSQL frontend/backend messages over TCP"
+bytes:
+  - "45 00 00 00 44 53 45 52 52 4f 52 00 43 32 38 50"
+  - "30 31 00 4d 70 61 73 73 77 6f 72 64 20 61 75 74"
+  - "68 65 6e 74 69 63 61 74 69 6f 6e 20 66 61 69 6c"
+  - "65 64 20 66 6f 72 20 75 73 65 72 20 22 66 6c 65"
+  - "65 74 22 00 00"
+bytes_source: "packed from PostgreSQL 17 documentation chapter 55, the message layouts named in the sources below"
+expect:
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the direction of this message in PostgreSQL 17 documentation chapter 55"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "45 72 72 6f 72 20 72 65 73 70 6f 6e 73 65"
+      text: "Error response"
+      source: "the message kind in PostgreSQL 17 documentation chapter 55"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 4
+      value: 68
+      source: "the message length field of PostgreSQL 17 documentation section 55.1"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "1 complete message(s) end in the segment"
+    - name: "auth_result"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "45 72 72 6f 72 52 65 73 70 6f 6e 73 65"
+      text: "ErrorResponse"
+      source: "the ErrorResponse ends the failed authentication"
+    - name: "sqlstate"
+      type: "MMT_STRING_DATA"
+      offset: 8
+      length: 5
+      value: "32 38 50 30 31"
+      text: "28P01"
+      source: "PostgreSQL 17 documentation appendix A: SQLSTATE 28P01 invalid password"
+    - name: "sqlstate_class"
+      type: "MMT_STRING_DATA"
+      offset: 8
+      length: 2
+      value: "32 38"
+      text: "28"
+      source: "SQLSTATE class 28, the first two characters of 28P01"

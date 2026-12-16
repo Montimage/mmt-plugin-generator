@@ -1,0 +1,56 @@
+# PostgreSQL frontend/backend protocol (PostgreSQL 17 documentation,
+# chapter 55 "Frontend/Backend Protocol") on any TCP port, recognized by
+# wire content: a valid SSLRequest or startup message, or a bounded stream
+# whose message types and length fields are consistent. Every attribute is
+# extracted by a hook (src/postgresql_example_impl.c): the session state
+# follows each direction as a stream because one message may span TCP
+# segments and several may share one. Simple-query text is never exported;
+# only its leading SQL command keyword (and, for CREATE/ALTER/DROP, its
+# object keyword such as ROLE) is reported.
+schema: 1
+protocol:
+  label: "postgresql_example"
+  id: 951
+  session_context: true
+  encoding: network       # big-endian integers
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: tcp         # content on any port; attached by the hook
+attributes:
+  - name: is_client
+    type: MMT_U8_DATA         # 1: frontend/client to backend/server; 0: backend to frontend
+  - name: message_type
+    type: MMT_STRING_DATA     # the first complete message that ends in the segment, named as the protocol documentation names it
+  - name: message_length
+    type: MMT_U32_DATA        # its protocol length field (the bytes after the type byte, itself included)
+  - name: message_count
+    type: MMT_U16_DATA        # complete PostgreSQL messages that end in the segment
+  - name: startup_user
+    type: MMT_STRING_DATA     # startup packet's user parameter, its first 63 bytes
+  - name: startup_database
+    type: MMT_STRING_DATA     # startup packet's database parameter, its first 63 bytes; absent when the parameter is absent
+  - name: ssl_request
+    type: MMT_U8_DATA         # 1 once an SSLRequest was seen in the session, 0 once a cleartext startup was seen without one
+  - name: auth_type
+    type: MMT_U32_DATA        # Authentication request code: 0 success, 3 cleartext, 5 MD5, 10 SASL, 11 SASL continue, 12 SASL complete
+  - name: auth_method
+    type: MMT_STRING_DATA     # normalized method requested by the backend: cleartext, md5, scram-sha-256 when advertised
+  - name: auth_result
+    type: MMT_STRING_DATA     # AuthenticationOk or ErrorResponse when it ends authentication
+  - name: sqlstate
+    type: MMT_STRING_DATA     # ErrorResponse's SQLSTATE code (C field), for example 28P01
+  - name: sqlstate_class
+    type: MMT_STRING_DATA     # its first two characters (the SQLSTATE class), for example 28
+  - name: query_keyword
+    type: MMT_STRING_DATA     # simple query's leading keyword only, upper-case; CREATE/ALTER/DROP include their object keyword (CREATE ROLE), never query text
+  - name: copyout_response
+    type: MMT_U8_DATA         # 1 on a CopyOutResponse message
+  - name: copy_bytes
+    type: MMT_U32_DATA        # CopyData payload bytes received in this segment, both directions
+  - name: copy_total_bytes
+    type: MMT_U64_DATA        # CopyData payload bytes observed so far in the session, once non-zero
+  - name: command_tag
+    type: MMT_STRING_DATA     # CommandComplete's tag, its first 63 bytes (for example SELECT 1000 or CREATE ROLE)
+  - name: command_rows
+    type: MMT_U64_DATA        # the row count encoded as the final decimal number of INSERT, SELECT, UPDATE, DELETE, COPY, MOVE or FETCH tags

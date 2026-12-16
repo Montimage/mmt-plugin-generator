@@ -1,0 +1,92 @@
+# Packet test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/classification-startup"
+model: "postgresql"
+summary: "A protocol-3.0 startup packet with user appuser and database appdb, on non-standard TCP port 55432"
+through: "tcp:dport=55432,sport=49152"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP destination port 55432 (not PostgreSQL's registered port)"
+  source: "PostgreSQL 17 documentation section 55.2: the startup packet is length, protocol version and parameters"
+bytes:
+  - "00 00 00 25 00 03 00 00 75 73 65 72 00 61 70 70"
+  - "75 73 65 72 00 64 61 74 61 62 61 73 65 00 61 70"
+  - "70 64 62 00 00"
+bytes_source: "packed from PostgreSQL 17 documentation section 55.2: length 37, protocol 3.0, user=appuser, database=appdb, final NUL"
+expect:
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a startup packet is sent by the frontend (PostgreSQL 17 documentation section 55.2)"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "53 74 61 72 74 75 70 20 6d 65 73 73 61 67 65"
+      text: "Startup message"
+      source: "PostgreSQL 17 documentation section 55.2: the untyped startup packet"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+      offset: 0
+      length: 4
+      value: 37
+      source: "PostgreSQL 17 documentation section 55.2: the startup packet length includes itself"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 37
+      value: 1
+      source: "one complete startup packet in the segment"
+    - name: "startup_user"
+      type: "MMT_STRING_DATA"
+      offset: 13
+      length: 5
+      value: "61 70 70 75 73 65 72"
+      text: "appuser"
+      source: "the packet's user parameter, packed above"
+    - name: "startup_database"
+      type: "MMT_STRING_DATA"
+      offset: 28
+      length: 7
+      value: "61 70 70 64 62"
+      text: "appdb"
+      source: "the packet's database parameter, packed above"
+    - name: "ssl_request"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "a cleartext startup without a prior SSLRequest"
+    - name: "auth_type"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "not an authentication message"
+    - name: "query_keyword"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not a simple-query message"
+    - name: "copyout_response"
+      type: "MMT_U8_DATA"
+      status: "absent"
+      source: "not a CopyOutResponse message"
+    - name: "copy_bytes"
+      type: "MMT_U32_DATA"
+      status: "absent"
+      source: "no CopyData bytes in the segment"
+    - name: "command_tag"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "not a CommandComplete message"

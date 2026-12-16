@@ -1,0 +1,59 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/session-midstream-execute"
+model: "postgresql"
+summary: "A midstream session whose first claimed packet is a valid frontend Execute: its exact shape, not its length, decides the direction"
+source: "PostgreSQL 17 documentation sections 55.1, 55.2 and 55.7: the message layout, the extended query protocol's Execute, and the backend's CommandComplete and ReadyForQuery"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "command_tag"
+      type: "MMT_STRING_DATA"
+    - name: "command_rows"
+      type: "MMT_U64_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "Execute of the empty portal with row limit 0: the first packet the capture keeps"
+    bytes:
+      - "45 00 00 00 09 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "45 78 65 63 75 74 65"
+        - name: "message_length"
+          value: 9
+        - name: "message_count"
+          value: 1
+  - from: "server"
+    text: "CommandComplete SELECT 1 and ReadyForQuery in one segment"
+    bytes:
+      - "43 00 00 00 0d 53 45 4c 45 43 54 20 31 00 5a 00"
+      - "00 00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 6d 6d 61 6e 64 20 63 6f 6d 70 6c 65 74 65"
+        - name: "message_length"
+          value: 13
+        - name: "message_count"
+          value: 2
+        - name: "command_tag"
+          value: "53 45 4c 45 43 54 20 31"
+        - name: "command_rows"
+          value: 1

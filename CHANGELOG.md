@@ -9,6 +9,33 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- `examples/kafka` (#193): a Kafka wire-protocol example plugin,
+  `kafka_example` (id 952, SDK profile 1.10.2), for east-west visibility
+  of broker traffic that classified as `unknown`. Its hook classifier
+  recognizes conservative request-shaped wire content on any TCP port
+  (a complete first frame, a supported non-flexible api key/version —
+  Produce 0-8, Fetch 0-12, Metadata 0-8, ApiVersions 0-2 — a plausible
+  client id and the api-specific body shape), ahead of mmt-dpi's
+  built-in dissectors at weight 4; port 9092 is not trusted. Session
+  state reassembles each direction's frame stream across TCP
+  segmentation and keeps a bounded pending-request table keyed by
+  correlation id, so a response (which carries no api key) reports its
+  matched request's api key/name/version and its first error code; an
+  unmatched response reports no request context. Hook-extracted
+  attributes cover direction, request/response frame type, declared
+  length, per-segment frame count, api key/name/version, correlation
+  id, client id, declared topic count and the first 3 topic names of
+  Produce/Fetch/Metadata requests, and the response error code. Packet
+  and session tests cover Produce, Fetch, Metadata and ApiVersions
+  exchanges, a request split inside its client id, a retransmission, an
+  orphan response, an error response and a four-topic request;
+  `tests/make_pcaps.py` deterministically generates the committed
+  synthetic captures, and `tests/check_pcaps.sh` validates them against
+  tshark (skipping cleanly when tshark is absent) plus
+  HTTP/SSH/TLS/Modbus/MQTT and Kafka-shaped negative controls.
+  `examples/README.md` and `docs/use-cases/kafka.md` document the
+  design, correlation model, evaluation and limitations.
+
 - `examples/postgresql` (#192): a PostgreSQL frontend/backend example
   plugin, `postgresql_example` (id 951, SDK profile 1.10.2). Its hook
   classifier recognizes conservative wire content on any TCP port (a

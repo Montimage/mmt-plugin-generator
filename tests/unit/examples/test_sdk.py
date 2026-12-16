@@ -521,7 +521,15 @@ def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
     assert [p for p in failed if "session" not in p] == failed[:1], doc["result"]["packets"]
     assert "through" in failed[0], doc["result"]["packets"]
     sessions = [p for p in failed if "session" in p]
-    has_sessions = project.name in ("dcerpc", "kafka", "modbus", "ocpp", "postgresql", "smtp", "websocket")
+    has_sessions = project.name in (
+        "dcerpc",
+        "kafka",
+        "modbus",
+        "ocpp",
+        "postgresql",
+        "smtp",
+        "websocket",
+    )
     assert bool(sessions) == has_sessions, failed
     for session in sessions:
         # Its packets of the plugin's are not classified any more.

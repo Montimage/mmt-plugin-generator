@@ -470,7 +470,7 @@ range, below the ports' 976-993.
   evidence: a complete first frame whose declared length is in range
   (10 to 100 MiB, Kafka's default socket.request.max.bytes), whose
   api key and version are in the supported non-flexible ranges —
-  Produce 0-8, Fetch 0-12, Metadata 0-8, ApiVersions 0-2 (flexible
+  Produce 0-8, Fetch 0-11, Metadata 0-8, ApiVersions 0-2 (flexible
   versions, which carry tagged fields, are out of scope) — whose client
   id is plausible printable ASCII, and whose api-specific body shape
   checks out (Produce's acks and bounded topic count, Fetch's fixed
@@ -512,9 +512,13 @@ range, below the ports' 976-993.
   port 9092 itself, an orphan response — and a small positive Kafka
   control on the evaluation port. `check_pcaps.sh` verifies the
   committed captures are byte-for-byte reproducible, builds the plugin
-  and, when tshark is on PATH, compares fields against `kafka`-decoded
-  frames (`--decode-as tcp.port==29092,kafka`) — otherwise it skips the
-  differential comparisons cleanly. Run it with:
+  and compares fields against `kafka`-decoded frames
+  (`--decode-as tcp.port==29092,kafka`), and `check_tshark_fields.py`
+  then checks no Kafka frame is malformed and that the requests' api
+  key, version, correlation id, client id, declared length and full
+  topic list and the responses' api key, correlation id, declared
+  length and first error code match tshark's. tshark is required: the
+  differential comparisons are the check. Run it with:
 
   ```
   MMT_BASE=<private prefix> bash examples/kafka/tests/check_pcaps.sh

@@ -143,7 +143,9 @@ def request_header(api_key: int, version: int, correlation: int, client_id: str 
     return header + struct.pack("!h", len(client_id)) + client_id.encode()
 
 
-def request(api_key: int, version: int, correlation: int, client_id: str | None, body: bytes) -> bytes:
+def request(
+    api_key: int, version: int, correlation: int, client_id: str | None, body: bytes
+) -> bytes:
     return frame(request_header(api_key, version, correlation, client_id) + body)
 
 
@@ -161,12 +163,17 @@ def api_versions_request(correlation: int, client_id: str) -> bytes:
 
 
 def api_versions_response(correlation: int) -> bytes:
-    entries = b"".join(struct.pack("!hhh", key, low, high) for key, low, high in ((0, 0, 8), (1, 0, 12), (3, 0, 8), (18, 0, 2)))
-    return response(correlation, struct.pack("!h", 0) + struct.pack("!i", len(entries) // 6) + entries)
+    # The supported non-flexible ranges the plugin claims: Fetch stops at
+    # 11 (v12 is flexible, KIP-482).
+    ranges = ((0, 0, 8), (1, 0, 11), (3, 0, 8), (18, 0, 2))
+    entries = b"".join(struct.pack("!hhh", key, low, high) for key, low, high in ranges)
+    return response(correlation, struct.pack("!h", 0) + struct.pack("!i", len(ranges)) + entries)
 
 
 # Produce (api_key 0) v3-8: transactional_id (null), acks, timeout, [topics].
-def produce_request(version: int, correlation: int, client_id: str, topics: list[str], records: bytes) -> bytes:
+def produce_request(
+    version: int, correlation: int, client_id: str, topics: list[str], records: bytes
+) -> bytes:
     assert 3 <= version <= 8
     body = struct.pack("!h", -1) + struct.pack("!hi", 1, 5000) + struct.pack("!i", len(topics))
     for topic in topics:
@@ -194,10 +201,12 @@ def record_batch() -> bytes:
     return bytes(batch)
 
 
-# Fetch (api_key 1) v7-12: replica_id, max_wait, min_bytes, max_bytes,
+# Fetch (api_key 1) v7-11: replica_id, max_wait, min_bytes, max_bytes,
 # isolation_level, session_id, session_epoch, [topics], [forgotten], rack_id.
+# v12 is flexible (KIP-482: compact strings/arrays, tagged fields) and out
+# of scope.
 def fetch_request(version: int, correlation: int, client_id: str, topics: list[str]) -> bytes:
-    assert 7 <= version <= 12
+    assert 7 <= version <= 11
     body = struct.pack("!iiiibii", -1, 500, 1, 1048576, 0, 0, 0)
     body += struct.pack("!i", len(topics))
     for topic in topics:
@@ -209,11 +218,11 @@ def fetch_request(version: int, correlation: int, client_id: str, topics: list[s
     return request(1, version, correlation, client_id, body)
 
 
-# FetchResponse v7-12: throttle_time_ms, error_code, session_id, [responses]:
+# FetchResponse v7-11: throttle_time_ms, error_code, session_id, [responses]:
 # topic, [{partition, error_code, high_watermark, last_stable_offset,
 # log_start_offset, [aborted_transactions], preferred_read_replica, records}].
 def fetch_response(version: int, correlation: int, topics: list[str], error: int = 0) -> bytes:
-    assert 7 <= version <= 12
+    assert 7 <= version <= 11
     body = struct.pack("!ihi", 0, error, 0)
     body += struct.pack("!i", len(topics))
     for topic in topics:
@@ -235,13 +244,16 @@ def metadata_request(version: int, correlation: int, client_id: str, topics: lis
     return request(3, version, correlation, client_id, body)
 
 
-# MetadataResponse v4-7: [brokers] (node_id, host, port, rack), cluster_id,
-# controller_id, [topics]: error_code, name, is_internal, [partitions]:
-# error_code, partition, leader, leader_epoch, [replicas], [isr],
-# [offline_replicas].
+# MetadataResponse v4-7: throttle_time_ms (v3+), [brokers] (node_id, host,
+# port, rack), cluster_id (v2+), controller_id (v1+), [topics]: error_code,
+# name, is_internal, [partitions]: error_code, partition, leader,
+# leader_epoch (v7+), [replicas], [isr], [offline_replicas] (v5+).
 def metadata_response(version: int, correlation: int, results: list[tuple[str, int]]) -> bytes:
     assert 4 <= version <= 7
-    body = struct.pack("!i", 1)  # one broker
+    body = b""
+    if version >= 3:
+        body += struct.pack("!i", 0)  # throttle_time_ms
+    body += struct.pack("!i", 1)  # one broker
     body += struct.pack("!i", 1) + string("broker1.lab") + struct.pack("!i", SERVER_PORT)
     body += struct.pack("!h", -1)  # rack: null
     body += string("synthetic-cluster") + struct.pack("!i", 1)  # cluster_id, controller_id
@@ -249,10 +261,13 @@ def metadata_response(version: int, correlation: int, results: list[tuple[str, i
     for name, error in results:
         body += struct.pack("!h", error) + string(name) + b"\x00"
         if error == 0:
-            partition = struct.pack("!hii", 0, 0, 1) + struct.pack("!i", 0)
+            partition = struct.pack("!hii", 0, 0, 1)
+            if version >= 7:
+                partition += struct.pack("!i", 0)  # leader_epoch
             partition += struct.pack("!i", 1) + struct.pack("!i", 1)  # [replicas]
             partition += struct.pack("!i", 1) + struct.pack("!i", 1)  # [isr]
-            partition += struct.pack("!i", 0)  # [offline_replicas]
+            if version >= 5:
+                partition += struct.pack("!i", 0)  # [offline_replicas]
             body += struct.pack("!i", 1) + partition
         else:
             body += struct.pack("!i", 0)  # an errored topic reports no partitions

@@ -18,7 +18,7 @@
  *
  * Supported non-flexible ranges (flexible versions, whose headers v2 carry
  * tagged fields, are out of scope): Produce api_key 0 versions 0-8, Fetch
- * api_key 1 versions 0-12, Metadata api_key 3 versions 0-8 and ApiVersions
+ * api_key 1 versions 0-11, Metadata api_key 3 versions 0-8 and ApiVersions
  * api_key 18 versions 0-2. Classification needs a complete first request
  * frame: the length prefix in range, a supported api key and version, a
  * plausible nullable client id and the api-specific body shape (Produce's
@@ -138,7 +138,7 @@ struct kf_api {
 
 static const struct kf_api KF_APIS[] = {
     {0, "Produce", 8},
-    {1, "Fetch", 12},
+    {1, "Fetch", 11},
     {3, "Metadata", 8},
     {18, "ApiVersions", 2},
 };
@@ -231,7 +231,7 @@ static long kf_topics_offset(uint16_t api_key, uint16_t api_version, const uint8
         if (api_version <= 6) {
             return 17;
         }
-        return 25; /* v7-12: +session_id, session_epoch */
+        return 25; /* v7-11: +session_id, session_epoch */
     case 3: /* MetadataRequest: [topics] is its first field (v0-8) */
         return 0;
     default:
@@ -340,7 +340,9 @@ static void kf_request_topics(struct kf_view *v, uint16_t api_key, uint16_t api_
         for (j = 0; j < parts; j++) {
             long skip = kf_partition_skip(api_key, api_version, p + pos, n - pos);
             if (skip < 0 || (unsigned)skip > n - pos) {
-                return; /* a partition entry cut short: keep the names proven */
+                /* a partition entry cut short: keep the names proven */
+                v->has_topics = v->topics[0] != '\0';
+                return;
             }
             pos += (unsigned)skip;
         }
@@ -391,12 +393,14 @@ static bool kf_response_error(uint16_t api_key, uint16_t api_version, const uint
             *code = kf_be16(p + pos + 4); /* partition, then error_code */
         }
         return true;
-    case 3: { /* MetadataResponse: [brokers], [v2+ cluster_id], [v1+ controller_id], [topics] */
-        if (n < 4) {
+    case 3: { /* MetadataResponse: [v3+ throttle_time_ms], [brokers], [v2+ cluster_id],
+                 [v1+ controller_id], [topics] */
+        pos = api_version >= 3 ? 4 : 0; /* v3+: throttle_time_ms */
+        if (pos + 4 > n) {
             return false;
         }
-        count = kf_be32(p);
-        pos = 4;
+        count = kf_be32(p + pos);
+        pos += 4;
         if (count > KF_MAX_TOPICS) {
             return false;
         }

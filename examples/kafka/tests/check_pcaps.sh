@@ -3,10 +3,12 @@
 #
 # Usage: MMT_BASE=<private mmt-dpi prefix> bash examples/kafka/tests/check_pcaps.sh
 #
-# Needs a C compiler and the libpcap headers (pcap_eval.py). When tshark is
-# not on PATH the differential comparisons are skipped and only the
-# reproducibility check runs. The captures are regenerated in a temporary
-# directory and compared with the committed ones before the evaluations run.
+# Needs a C compiler, the libpcap headers (pcap_eval.py) and tshark on
+# PATH: the differential comparisons are the check, so the script fails
+# when tshark is absent rather than skipping them (as
+# examples/postgresql's check does). The captures are regenerated in a
+# temporary directory and compared with the committed ones before the
+# evaluations run.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -35,8 +37,7 @@ PLUGIN="$PROJECT/build/mmtp_kafka_example.so"
 [ -f "$PLUGIN" ] || fail "$PLUGIN missing after build"
 
 if ! command -v tshark >/dev/null 2>&1; then
-    echo "SKIP: tshark is not on PATH, the differential comparisons did not run"
-    exit 0
+    fail "tshark is not on PATH: the differential comparisons are the check"
 fi
 
 python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
@@ -61,10 +62,18 @@ python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
     --synthetic >/dev/null || fail "error-response capture evaluation"
 echo "PASS: error-response capture agrees with tshark"
 
+python3 "$PROJECT/tests/check_tshark_fields.py" \
+    "$PROJECT/tests/pcaps/kafka-produce-fetch-metadata.pcap" "$WORK/eval-kafka" \
+    || fail "Produce/Fetch/Metadata field-by-field check"
+python3 "$PROJECT/tests/check_tshark_fields.py" \
+    "$PROJECT/tests/pcaps/kafka-error-response.pcap" "$WORK/eval-error" \
+    || fail "error-response field-by-field check"
+echo "PASS: no malformed Kafka frame; request and response fields match tshark"
+
 python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
     --label kafka_example --parent tcp:dport=29092 \
     --capture "$PROJECT/tests/pcaps/negative-controls.pcap" --out "$WORK/eval-negative" \
-    --expect-filter 'kafka' --scope-filter 'tcp.port == 29092' \
+    --expect-filter 'kafka && tcp.port == 29092' --scope-filter 'tcp.port == 29092' \
     --decode-as tcp.port==29092,kafka \
     --synthetic >/dev/null || fail "negative-control evaluation"
 echo "PASS: no HTTP, SSH, TLS, Modbus, MQTT or Kafka-shaped packet is classified as Kafka"

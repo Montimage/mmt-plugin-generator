@@ -14,7 +14,7 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   of broker traffic that classified as `unknown`. Its hook classifier
   recognizes conservative request-shaped wire content on any TCP port
   (a complete first frame, a supported non-flexible api key/version —
-  Produce 0-8, Fetch 0-12, Metadata 0-8, ApiVersions 0-2 — a plausible
+  Produce 0-8, Fetch 0-11, Metadata 0-8, ApiVersions 0-2 — a plausible
   client id and the api-specific body shape), ahead of mmt-dpi's
   built-in dissectors at weight 4; port 9092 is not trusted. Session
   state reassembles each direction's frame stream across TCP
@@ -31,7 +31,8 @@ uses [semantic versioning](https://semver.org/) for its command line, its
   orphan response, an error response and a four-topic request;
   `tests/make_pcaps.py` deterministically generates the committed
   synthetic captures, and `tests/check_pcaps.sh` validates them against
-  tshark (skipping cleanly when tshark is absent) plus
+  tshark (`tests/check_tshark_fields.py` compares request and response
+  fields occurrence by occurrence and fails on a malformed frame) plus
   HTTP/SSH/TLS/Modbus/MQTT and Kafka-shaped negative controls.
   `examples/README.md` and `docs/use-cases/kafka.md` document the
   design, correlation model, evaluation and limitations.

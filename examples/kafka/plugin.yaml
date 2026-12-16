@@ -2,7 +2,7 @@
 # or response is a big-endian length prefix, not counting itself, then the
 # message) on any TCP port, recognized by wire content: a complete request
 # frame whose api_key and api_version are in the supported ranges (Produce
-# 0-8, Fetch 0-12, Metadata 0-8, ApiVersions 0-2; flexible versions, which
+# 0-8, Fetch 0-11, Metadata 0-8, ApiVersions 0-2; flexible versions, which
 # carry tagged fields, are out of scope) with a plausible client id. Every
 # attribute is extracted by a hook (src/kafka_example_impl.c): the session
 # state reassembles each direction because a frame may span TCP segments and

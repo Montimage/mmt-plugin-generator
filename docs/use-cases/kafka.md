@@ -37,7 +37,7 @@ direction rather than guessing.
 ## Classification scope
 
 Conservative, request-shaped evidence only: a complete first frame, a
-supported non-flexible api key/version (Produce 0-8, Fetch 0-12,
+supported non-flexible api key/version (Produce 0-8, Fetch 0-11,
 Metadata 0-8, ApiVersions 0-2; flexible versions with tagged fields are
 out of scope), a plausible printable client id and the api-specific body
 shape. Port 9092 is not trusted and a lone response-shaped first frame
@@ -54,6 +54,7 @@ orphan response, an error response, a four-topic request reporting only
 the first three names), the stdlib-only capture generator
 `make_pcaps.py`, the three committed synthetic captures and
 `check_pcaps.sh` — which verifies the captures are byte-for-byte
-reproducible and, when tshark is available, compares the plugin's
-fields against `kafka`-decoded frames. Full details in
+reproducible and, with tshark, compares the plugin's fields against
+`kafka`-decoded frames (and fails when tshark is not on PATH: the
+comparison is the check). Full details in
 `examples/README.md`, "Kafka".

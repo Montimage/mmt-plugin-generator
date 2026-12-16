@@ -1,0 +1,201 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/session-md5-auth"
+model: "postgresql"
+summary: "TLS refused, MD5 password authentication and a successful SELECT on TCP port 55432"
+source: "PostgreSQL 17 documentation sections 55.1, 55.2, 55.3 and 55.7: message layout, authentication, COPY and CommandComplete"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "startup_user"
+      type: "MMT_STRING_DATA"
+    - name: "startup_database"
+      type: "MMT_STRING_DATA"
+    - name: "ssl_request"
+      type: "MMT_U8_DATA"
+    - name: "auth_type"
+      type: "MMT_U32_DATA"
+    - name: "auth_method"
+      type: "MMT_STRING_DATA"
+    - name: "auth_result"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate_class"
+      type: "MMT_STRING_DATA"
+    - name: "query_keyword"
+      type: "MMT_STRING_DATA"
+    - name: "copyout_response"
+      type: "MMT_U8_DATA"
+    - name: "copy_bytes"
+      type: "MMT_U32_DATA"
+    - name: "copy_total_bytes"
+      type: "MMT_U64_DATA"
+    - name: "command_tag"
+      type: "MMT_STRING_DATA"
+    - name: "command_rows"
+      type: "MMT_U64_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "SSLRequest"
+    bytes:
+      - "00 00 00 08 04 d2 16 2f"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 53 4c 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 8
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "server"
+    text: "TLS refused"
+    bytes:
+      - "4e"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "53 53 4c 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "client"
+    text: "startup"
+    bytes:
+      - "00 00 00 25 00 03 00 00 75 73 65 72 00 61 70 70"
+      - "75 73 65 72 00 64 61 74 61 62 61 73 65 00 61 70"
+      - "70 64 62 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 74 61 72 74 75 70 20 6d 65 73 73 61 67 65"
+        - name: "message_length"
+          value: 37
+        - name: "message_count"
+          value: 1
+        - name: "startup_user"
+          value: "61 70 70 75 73 65 72"
+        - name: "startup_database"
+          value: "61 70 70 64 62"
+        - name: "ssl_request"
+          value: 1
+  - from: "server"
+    text: "MD5 authentication request"
+    bytes:
+      - "52 00 00 00 0c 00 00 00 05 01 02 03 04"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 12
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+        - name: "auth_type"
+          value: 5
+        - name: "auth_method"
+          value: "6d 64 35"
+  - from: "client"
+    text: "password message"
+    bytes:
+      - "70 00 00 00 28 6d 64 35 66 39 31 30 33 30 35 39"
+      - "61 32 63 31 65 30 63 37 66 39 64 38 61 35 61 61"
+      - "61 33 62 30 62 32 63 66 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "50 61 73 73 77 6f 72 64 20 6d 65 73 73 61 67 65"
+        - name: "message_length"
+          value: 40
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "server"
+    text: "AuthenticationOk and ReadyForQuery"
+    bytes:
+      - "52 00 00 00 08 00 00 00 00 5a 00 00 00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 8
+        - name: "message_count"
+          value: 2
+        - name: "ssl_request"
+          value: 1
+        - name: "auth_type"
+          value: 0
+        - name: "auth_result"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 4f 6b"
+  - from: "client"
+    text: "SELECT query"
+    bytes:
+      - "51 00 00 00 29 53 45 4c 45 43 54 20 73 65 63 72"
+      - "65 74 5f 76 61 6c 75 65 20 46 52 4f 4d 20 63 72"
+      - "65 64 65 6e 74 69 61 6c 73 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 69 6d 70 6c 65 20 71 75 65 72 79"
+        - name: "message_length"
+          value: 41
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+        - name: "query_keyword"
+          value: "53 45 4c 45 43 54"
+  - from: "server"
+    text: "SELECT completion"
+    bytes:
+      - "43 00 00 00 0d 53 45 4c 45 43 54 20 31 00 5a 00"
+      - "00 00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 6d 6d 61 6e 64 20 63 6f 6d 70 6c 65 74 65"
+        - name: "message_length"
+          value: 13
+        - name: "message_count"
+          value: 2
+        - name: "ssl_request"
+          value: 1
+        - name: "command_tag"
+          value: "53 45 4c 45 43 54 20 31"
+        - name: "command_rows"
+          value: 1

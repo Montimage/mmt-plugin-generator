@@ -1,0 +1,283 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/session-copy-create-role"
+model: "postgresql"
+summary: "A COPY stream and a CREATE ROLE simple query, each reassembled across TCP segments"
+source: "PostgreSQL 17 documentation sections 55.1, 55.2, 55.3 and 55.7: message layout, authentication, COPY and CommandComplete"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "startup_user"
+      type: "MMT_STRING_DATA"
+    - name: "startup_database"
+      type: "MMT_STRING_DATA"
+    - name: "ssl_request"
+      type: "MMT_U8_DATA"
+    - name: "auth_type"
+      type: "MMT_U32_DATA"
+    - name: "auth_method"
+      type: "MMT_STRING_DATA"
+    - name: "auth_result"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate_class"
+      type: "MMT_STRING_DATA"
+    - name: "query_keyword"
+      type: "MMT_STRING_DATA"
+    - name: "copyout_response"
+      type: "MMT_U8_DATA"
+    - name: "copy_bytes"
+      type: "MMT_U32_DATA"
+    - name: "copy_total_bytes"
+      type: "MMT_U64_DATA"
+    - name: "command_tag"
+      type: "MMT_STRING_DATA"
+    - name: "command_rows"
+      type: "MMT_U64_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "cleartext startup"
+    bytes:
+      - "00 00 00 25 00 03 00 00 75 73 65 72 00 61 70 70"
+      - "75 73 65 72 00 64 61 74 61 62 61 73 65 00 61 70"
+      - "70 64 62 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 74 61 72 74 75 70 20 6d 65 73 73 61 67 65"
+        - name: "message_length"
+          value: 37
+        - name: "message_count"
+          value: 1
+        - name: "startup_user"
+          value: "61 70 70 75 73 65 72"
+        - name: "startup_database"
+          value: "61 70 70 64 62"
+        - name: "ssl_request"
+          value: 0
+  - from: "server"
+    text: "cleartext password request"
+    bytes:
+      - "52 00 00 00 08 00 00 00 03"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 8
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "auth_type"
+          value: 3
+        - name: "auth_method"
+          value: "63 6c 65 61 72 74 65 78 74"
+  - from: "client"
+    text: "password message"
+    bytes:
+      - "70 00 00 00 17 73 79 6e 74 68 65 74 69 63 2d 70"
+      - "61 73 73 77 6f 72 64 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "50 61 73 73 77 6f 72 64 20 6d 65 73 73 61 67 65"
+        - name: "message_length"
+          value: 23
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+  - from: "server"
+    text: "AuthenticationOk"
+    bytes:
+      - "52 00 00 00 08 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 8
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "auth_type"
+          value: 0
+        - name: "auth_result"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 4f 6b"
+  - from: "client"
+    text: "COPY TO STDOUT query"
+    bytes:
+      - "51 00 00 00 1b 43 4f 50 59 20 6d 65 74 72 69 63"
+      - "73 20 54 4f 20 53 54 44 4f 55 54 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 69 6d 70 6c 65 20 71 75 65 72 79"
+        - name: "message_length"
+          value: 27
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "query_keyword"
+          value: "43 4f 50 59"
+  - from: "server"
+    text: "CopyOutResponse"
+    bytes:
+      - "48 00 00 00 09 00 00 01 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 70 79 4f 75 74 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_length"
+          value: 9
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "copyout_response"
+          value: 1
+  - from: "server"
+    text: "first CopyData fragment"
+    bytes:
+      - "64 00 00 00 17 31 2c"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_count"
+          value: 0
+        - name: "ssl_request"
+          value: 0
+        - name: "copy_bytes"
+          value: 2
+        - name: "copy_total_bytes"
+          value: 2
+  - from: "server"
+    text: "CopyData completion"
+    bytes:
+      - "73 79 6e 74 68 65 74 69 63 0a 32 2c 72 6f 77 73"
+      - "0a"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 70 79 44 61 74 61"
+        - name: "message_length"
+          value: 23
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "copy_bytes"
+          value: 17
+        - name: "copy_total_bytes"
+          value: 19
+  - from: "server"
+    text: "CopyDone, COPY completion and ReadyForQuery"
+    bytes:
+      - "63 00 00 00 04 43 00 00 00 0b 43 4f 50 59 20 32"
+      - "00 5a 00 00 00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 70 79 44 6f 6e 65"
+        - name: "message_length"
+          value: 4
+        - name: "message_count"
+          value: 3
+        - name: "ssl_request"
+          value: 0
+        - name: "copy_total_bytes"
+          value: 19
+        - name: "command_tag"
+          value: "43 4f 50 59 20 32"
+        - name: "command_rows"
+          value: 2
+  - from: "client"
+    text: "first fragment of CREATE ROLE query"
+    bytes:
+      - "51 00 00 00 27 43"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_count"
+          value: 0
+        - name: "ssl_request"
+          value: 0
+        - name: "copy_total_bytes"
+          value: 19
+  - from: "client"
+    text: "CREATE ROLE query completion"
+    bytes:
+      - "52 45 41 54 45 20 52 4f 4c 45 20 73 79 6e 74 68"
+      - "65 74 69 63 5f 72 65 61 64 65 72 20 4c 4f 47 49"
+      - "4e 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 69 6d 70 6c 65 20 71 75 65 72 79"
+        - name: "message_length"
+          value: 39
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "copy_total_bytes"
+          value: 19
+        - name: "query_keyword"
+          value: "43 52 45 41 54 45 20 52 4f 4c 45"
+  - from: "server"
+    text: "CREATE ROLE completion"
+    bytes:
+      - "43 00 00 00 10 43 52 45 41 54 45 20 52 4f 4c 45"
+      - "00 5a 00 00 00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 6d 6d 61 6e 64 20 63 6f 6d 70 6c 65 74 65"
+        - name: "message_length"
+          value: 16
+        - name: "message_count"
+          value: 2
+        - name: "ssl_request"
+          value: 0
+        - name: "copy_total_bytes"
+          value: 19
+        - name: "command_tag"
+          value: "43 52 45 41 54 45 20 52 4f 4c 45"

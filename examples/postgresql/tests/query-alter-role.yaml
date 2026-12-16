@@ -1,0 +1,58 @@
+# Packet test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/query-alter-role"
+model: "postgresql"
+summary: "An ALTER ROLE query reduced to the two keywords ALTER ROLE"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP"
+  source: "PostgreSQL 17 documentation chapter 55: PostgreSQL frontend/backend messages over TCP"
+bytes:
+  - "51 00 00 00 28 41 4c 54 45 52 20 52 4f 4c 45 20"
+  - "73 79 6e 74 68 65 74 69 63 5f 72 65 61 64 65 72"
+  - "20 4e 4f 4c 4f 47 49 4e 00"
+bytes_source: "packed from PostgreSQL 17 documentation chapter 55, the message layouts named in the sources below"
+expect:
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "the direction of this message in PostgreSQL 17 documentation chapter 55"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "53 69 6d 70 6c 65 20 71 75 65 72 79"
+      text: "Simple query"
+      source: "the message kind in PostgreSQL 17 documentation chapter 55"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 4
+      value: 40
+      source: "the message length field of PostgreSQL 17 documentation section 55.1"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "1 complete message(s) end in the segment"
+    - name: "query_keyword"
+      type: "MMT_STRING_DATA"
+      offset: 5
+      length: 10
+      value: "41 4c 54 45 52 20 52 4f 4c 45"
+      text: "ALTER ROLE"
+      source: "the leading SQL keyword only; the identifiers and literals after it are not exported"

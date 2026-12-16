@@ -963,10 +963,12 @@ has the details.
 
 ## The example projects
 
-[`examples/`](../examples/README.md) holds 27 complete projects, each with
+[`examples/`](../examples/README.md) holds 28 complete projects, each with
 its hooks and packet tests: the models of the Java tool's 16 examples ported
-to `plugin.yaml`, and eleven plugins written with `init`: Modbus/TCP;
-WebSocket (RFC 6455) and OCPP 1.6-J, whose hooks follow the TCP session
+to `plugin.yaml`, and twelve plugins written with `init`: Modbus/TCP;
+PostgreSQL, whose hooks classify wire content on any TCP port, reassemble
+the stream and export only a simple query's leading keyword; WebSocket (RFC
+6455) and OCPP 1.6-J, whose hooks follow the TCP session
 ([the use case](use-cases/websocket-ocpp.md) runs them over public OCPP
 captures and compares them with tshark); an MQTT extension of mmt-dpi's
 own `mqtt`; an S7comm extension of mmt-dpi's own `s7comm`; and six

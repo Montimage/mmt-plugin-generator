@@ -1,0 +1,61 @@
+# Packet test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/command-complete-create-role"
+model: "postgresql"
+summary: "A CommandComplete tag of CREATE ROLE, which carries no row count"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP"
+  source: "PostgreSQL 17 documentation chapter 55: PostgreSQL frontend/backend messages over TCP"
+bytes:
+  - "43 00 00 00 10 43 52 45 41 54 45 20 52 4f 4c 45"
+  - "00"
+bytes_source: "packed from PostgreSQL 17 documentation chapter 55, the message layouts named in the sources below"
+expect:
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 0
+      source: "the direction of this message in PostgreSQL 17 documentation chapter 55"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "43 6f 6d 6d 61 6e 64 20 63 6f 6d 70 6c 65 74 65"
+      text: "Command complete"
+      source: "the message kind in PostgreSQL 17 documentation chapter 55"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+      offset: 1
+      length: 4
+      value: 16
+      source: "the message length field of PostgreSQL 17 documentation section 55.1"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 2
+      value: 1
+      source: "1 complete message(s) end in the segment"
+    - name: "command_tag"
+      type: "MMT_STRING_DATA"
+      offset: 5
+      length: 11
+      value: "43 52 45 41 54 45 20 52 4f 4c 45"
+      text: "CREATE ROLE"
+      source: "PostgreSQL 17 documentation section 55.1: the CommandComplete tag"
+    - name: "command_rows"
+      type: "MMT_U64_DATA"
+      status: "absent"
+      source: "CREATE ROLE has no row-count field in its completion tag"

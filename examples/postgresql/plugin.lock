@@ -1,0 +1,22 @@
+{
+  "lock_version": 1,
+  "generator": {
+    "name": "mmt-plugin",
+    "version": "0.2.0"
+  },
+  "sdk_profile": "1.10.2",
+  "model": {
+    "format": "yaml",
+    "sha256": "1ccf0dec8dca7623ac0ee10b59f7e34d8267053c7769a8aa941a2de98c5df901"
+  },
+  "files": [
+    {
+      "path": "generated/postgresql_example_mmt_plugin.c",
+      "sha256": "c3346dd65b1cd7cb8b88c2c8b49c970c04b946ae9256e8f8d424db4630be6f03"
+    },
+    {
+      "path": "generated/postgresql_example_mmt_plugin.h",
+      "sha256": "850733542cb17aad5d2fe2bdc3d01994729096c5c915eb7899c85e35c13fa4e0"
+    }
+  ]
+}

@@ -1,0 +1,369 @@
+#!/usr/bin/env python3
+"""Generate the synthetic PostgreSQL and negative-control captures of this
+example. Everything is packed here: no recorded traffic is read or needed.
+
+Usage: python3 tests/make_pcaps.py [tests/pcaps]
+
+The output is deterministic (fixed addresses, ports, sequence numbers and
+timestamps), so regenerating the committed captures is byte-for-byte stable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import hmac
+import struct
+import sys
+from pathlib import Path
+
+CLIENT = bytes([198, 51, 100, 10])  # RFC 5737 TEST-NET-2, synthetic lab host
+SERVER = bytes([192, 0, 2, 20])  # RFC 5737 TEST-NET-1, synthetic lab host
+MAC_CLIENT = bytes.fromhex("020000000101")
+MAC_SERVER = bytes.fromhex("020000000102")
+SERVER_PORT = 55432  # deliberately not PostgreSQL's 5432
+MIN_FRAME = 60
+
+
+def checksum(data: bytes) -> int:
+    if len(data) % 2:
+        data += b"\0"
+    total = sum(struct.unpack(f">{len(data) // 2}H", data))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    return ~total & 0xFFFF
+
+
+def tcp_frame(
+    src: bytes, dst: bytes, sport: int, dport: int, seq: int, ack: int, flags: int, payload: bytes
+) -> bytes:
+    header = struct.pack(
+        ">HHIIBBHHH", sport, dport, seq & 0xFFFFFFFF, ack & 0xFFFFFFFF, 5 << 4, flags, 65535, 0, 0
+    )
+    pseudo = src + dst + struct.pack(">BBH", 0, 6, len(header) + len(payload))
+    csum = checksum(pseudo + header + payload)
+    segment = header[:16] + struct.pack(">H", csum) + header[18:] + payload
+    ip = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(segment), 1, 0x4000, 64, 6, 0, src, dst)
+    ip = ip[:10] + struct.pack(">H", checksum(ip)) + ip[12:]
+    mac_dst, mac_src = (MAC_SERVER, MAC_CLIENT) if dst == SERVER else (MAC_CLIENT, MAC_SERVER)
+    frame = mac_dst + mac_src + b"\x08\x00" + ip + segment
+    return frame + bytes(max(0, MIN_FRAME - len(frame)))
+
+
+class Pcap:
+    def __init__(self) -> None:
+        self.records: list[tuple[int, int, bytes]] = []
+        self.tick = 0
+
+    def add(self, frame: bytes) -> None:
+        # One millisecond per frame from 2026-01-01T00:00:00Z; deterministic.
+        self.tick += 1
+        sec = 1767225600 + self.tick // 1000
+        usec = (self.tick % 1000) * 1000
+        self.records.append((sec, usec, frame))
+
+    def write(self, path: Path) -> None:
+        data = bytearray(struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
+        for sec, usec, frame in self.records:
+            data += struct.pack("<IIII", sec, usec, len(frame), len(frame))
+            data += frame
+        path.write_bytes(bytes(data))
+
+
+class Connection:
+    def __init__(self, pcap: Pcap, client_port: int, server_port: int = SERVER_PORT) -> None:
+        self.pcap = pcap
+        self.client_port = client_port
+        self.server_port = server_port
+        self.client_seq = 100000
+        self.server_seq = 700000
+
+    def send(self, from_client: bool, payload: bytes = b"", flags: int | None = None) -> None:
+        if flags is None:
+            flags = 0x18 if payload else 0x10  # PSH+ACK, or ACK
+        if from_client:
+            frame = tcp_frame(
+                CLIENT,
+                SERVER,
+                self.client_port,
+                self.server_port,
+                self.client_seq,
+                self.server_seq,
+                flags,
+                payload,
+            )
+            self.client_seq += len(payload)
+        else:
+            frame = tcp_frame(
+                SERVER,
+                CLIENT,
+                self.server_port,
+                self.client_port,
+                self.server_seq,
+                self.client_seq,
+                flags,
+                payload,
+            )
+            self.server_seq += len(payload)
+        self.pcap.add(frame)
+
+    def open(self) -> None:
+        # A SYN carries no acknowledgment number; send() cannot express that.
+        self.pcap.add(
+            tcp_frame(
+                CLIENT, SERVER, self.client_port, self.server_port, self.client_seq, 0, 0x02, b""
+            )
+        )
+        self.client_seq += 1
+        self.send(False, b"", 0x12)
+        self.server_seq += 1
+        self.send(True, b"", 0x10)
+
+    def client(self, payload: bytes) -> None:
+        self.send(True, payload)
+
+    def server(self, payload: bytes) -> None:
+        self.send(False, payload)
+
+    def server_stream(self, stream: bytes, segment: int = 997) -> None:
+        for pos in range(0, len(stream), segment):
+            self.server(stream[pos : pos + segment])
+
+
+# PostgreSQL wire messages (PostgreSQL 17 documentation, chapter 55).
+def typed(kind: bytes, body: bytes) -> bytes:
+    return kind + struct.pack("!I", len(body) + 4) + body
+
+
+def startup(user: str, database: str) -> bytes:
+    body = (
+        struct.pack("!I", 0x00030000)
+        + b"user\0"
+        + user.encode()
+        + b"\0"
+        + b"database\0"
+        + database.encode()
+        + b"\0\0"
+    )
+    return struct.pack("!I", len(body) + 4) + body
+
+
+def ssl_request() -> bytes:
+    return struct.pack("!II", 8, 80877103)
+
+
+def auth(code: int, extra: bytes = b"") -> bytes:
+    return typed(b"R", struct.pack("!I", code) + extra)
+
+
+def password(text: str) -> bytes:
+    return typed(b"p", text.encode() + b"\0")
+
+
+def md5_password(user: str, password_text: str, salt: bytes) -> bytes:
+    """PostgreSQL's MD5 password response, with a dummy deterministic password."""
+    inner = hashlib.md5(password_text.encode() + user.encode()).hexdigest()
+    outer = hashlib.md5(inner.encode() + salt).hexdigest()
+    return password("md5" + outer)
+
+
+def sasl_initial(mechanism: str, data: bytes) -> bytes:
+    return typed(b"p", mechanism.encode() + b"\0" + struct.pack("!i", len(data)) + data)
+
+
+def sasl_response(data: bytes) -> bytes:
+    return typed(b"p", data)
+
+
+def query(text: str) -> bytes:
+    return typed(b"Q", text.encode() + b"\0")
+
+
+def command(tag: str) -> bytes:
+    return typed(b"C", tag.encode() + b"\0")
+
+
+def ready() -> bytes:
+    return typed(b"Z", b"I")
+
+
+def copyout(columns: int = 1) -> bytes:
+    return typed(b"H", b"\0" + struct.pack("!H", columns) + b"\0\0" * columns)
+
+
+def copydata(data: bytes) -> bytes:
+    return typed(b"d", data)
+
+
+def copydone() -> bytes:
+    return typed(b"c", b"")
+
+
+def error(sqlstate: str, message: str) -> bytes:
+    body = b"SERROR\0C" + sqlstate.encode() + b"\0M" + message.encode() + b"\0\0"
+    return typed(b"E", body)
+
+
+def parameter_status(name: str, value: str) -> bytes:
+    return typed(b"S", name.encode() + b"\0" + value.encode() + b"\0")
+
+
+def backend_key() -> bytes:
+    return typed(b"K", struct.pack("!II", 12345, 67890))
+
+
+def terminate() -> bytes:
+    return typed(b"X", b"")
+
+
+SCRAM_CLIENT_NONCE = b"syntheticclientnonce"
+SCRAM_SERVER_NONCE = b"syntheticservernonce"
+SCRAM_SALT = b"synthetic-salt"
+
+
+def scram_exchange_bytes(user: str, password_text: str) -> tuple[bytes, bytes, bytes, bytes]:
+    """RFC 5802's four SCRAM-SHA-256 strings for one deterministic exchange."""
+    client_first = b"n=" + user.encode() + b",r=" + SCRAM_CLIENT_NONCE
+    nonce = SCRAM_CLIENT_NONCE + SCRAM_SERVER_NONCE
+    salt64 = base64.b64encode(SCRAM_SALT)
+    server_first = b"r=" + nonce + b",s=" + salt64 + b",i=4096"
+    final_without_proof = b"c=biws,r=" + nonce
+    auth_message = client_first + b"," + server_first + b"," + final_without_proof
+
+    salted = hashlib.pbkdf2_hmac("sha256", password_text.encode(), SCRAM_SALT, 4096)
+    client_key = hmac.new(salted, b"Client Key", hashlib.sha256).digest()
+    stored_key = hashlib.sha256(client_key).digest()
+    client_signature = hmac.new(stored_key, auth_message, hashlib.sha256).digest()
+    proof = bytes(a ^ b for a, b in zip(client_key, client_signature, strict=True))
+    client_final = final_without_proof + b",p=" + base64.b64encode(proof)
+
+    server_key = hmac.new(salted, b"Server Key", hashlib.sha256).digest()
+    server_signature = hmac.new(server_key, auth_message, hashlib.sha256).digest()
+    server_final = b"v=" + base64.b64encode(server_signature)
+    return client_first, server_first, client_final, server_final
+
+
+def md5_capture(path: Path) -> None:
+    pcap = Pcap()
+    c = Connection(pcap, 49152)
+    c.open()
+    c.client(ssl_request())
+    c.server(b"N")
+    c.client(startup("appuser", "appdb"))
+    c.server(auth(5, b"\x01\x02\x03\x04"))
+    c.client(md5_password("appuser", "not-a-real-password", b"\x01\x02\x03\x04"))
+    c.server(auth(0) + backend_key() + ready())
+    c.client(query("SELECT secret_value FROM credentials"))
+    c.server(command("SELECT 1") + ready())
+    c.client(query("COPY metrics TO STDOUT"))
+
+    rows = b"".join(f"{i},synthetic\n".encode() for i in range(1, 1001))
+    stream = bytearray(copyout(1))
+    for pos in range(0, len(rows), 2500):
+        stream += copydata(rows[pos : pos + 2500])
+    stream += copydone() + command("COPY 1000") + ready()
+    # Cut the backend byte stream independently of message boundaries: the
+    # plugin's TCP reassembly, not one-message-per-frame luck, is being tested.
+    c.server_stream(bytes(stream), 997)
+
+    c.client(query("CREATE ROLE synthetic_reader LOGIN"))
+    c.server(command("CREATE ROLE") + ready())
+    c.client(terminate())
+    pcap.write(path)
+
+
+def scram_exchange(c: Connection, user: str, succeed: bool) -> None:
+    c.open()
+    c.client(ssl_request())
+    c.server(b"N")
+    c.client(startup(user, "appdb"))
+    c.server(auth(10, b"SCRAM-SHA-256\0\0"))
+    client_first, server_first, client_final, server_final = scram_exchange_bytes(
+        user, "not-a-real-password"
+    )
+    c.client(sasl_initial("SCRAM-SHA-256", client_first))
+    c.server(auth(11, server_first))
+    if not succeed:
+        # A structurally valid proof of the wrong bytes: authentication fails.
+        prefix = client_final.split(b",p=", 1)[0]
+        c.client(sasl_response(prefix + b",p=" + base64.b64encode(bytes(32))))
+        c.server(error("28P01", f'password authentication failed for user "{user}"'))
+        return
+    c.client(sasl_response(client_final))
+    c.server(auth(12, server_final) + auth(0) + ready())
+    c.client(terminate())
+
+
+def scram_capture(path: Path) -> None:
+    pcap = Pcap()
+    scram_exchange(Connection(pcap, 49153), "appuser", True)
+    scram_exchange(Connection(pcap, 49154), "bad", False)
+    pcap.write(path)
+
+
+def negative_capture(path: Path) -> None:
+    """One capture with representative HTTP, SSH, TLS, Modbus and MQTT byte
+    streams. None is PostgreSQL; the plugin must claim no payload frame."""
+    pcap = Pcap()
+
+    http = Connection(pcap, 49200, 8080)
+    http.open()
+    http.client(b"GET /status HTTP/1.1\r\nHost: example.test\r\nUser-Agent: synthetic\r\n\r\n")
+    http.server(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nContent-Type: text/plain\r\n\r\nOK")
+
+    ssh = Connection(pcap, 49201, 22)
+    ssh.open()
+    ssh.client(b"SSH-2.0-syntheticclient_1.0\r\n")
+    ssh.server(b"SSH-2.0-syntheticserver_1.0\r\n")
+    # A synthetic SSH binary packet: length, padding length, payload, padding.
+    ssh.client(struct.pack("!IB", 12, 4) + b"\x06" + b"\0" * 11)
+
+    tls = Connection(pcap, 49202, 443)
+    tls.open()
+    # Minimal-shaped TLS ClientHello record. It need not be a complete hello:
+    # the control is that TLS record bytes are not PostgreSQL messages.
+    hello = b"\x01\x00\x00\x2c\x03\x03" + bytes(range(32)) + b"\x00\x00\x02\x13\x01\x01\x00"
+    tls.client(b"\x16\x03\x01" + struct.pack("!H", len(hello)) + hello)
+
+    modbus = Connection(pcap, 49203, 502)
+    modbus.open()
+    modbus.client(bytes.fromhex("00 01 00 00 00 06 01 03 00 00 00 02"))
+    modbus.server(bytes.fromhex("00 01 00 00 00 07 01 03 04 00 0a 00 14"))
+
+    mqtt = Connection(pcap, 49204, 1883)
+    mqtt.open()
+    variable = b"\x00\x04MQTT\x04\x02\x00\x3c"
+    payload = b"\x00\x08synth-01"
+    mqtt.client(bytes([0x10, len(variable) + len(payload)]) + variable + payload)
+    mqtt.server(bytes.fromhex("20 02 00 00"))
+
+    # A small positive PostgreSQL control on the evaluation port. It gives the
+    # evaluation a non-empty expected set; every HTTP/SSH/TLS/Modbus/MQTT frame
+    # is outside its scope, so a false positive is a foreign classification.
+    positive = Connection(pcap, 49205, SERVER_PORT)
+    positive.open()
+    positive.client(startup("control", "appdb"))
+    positive.server(auth(0) + ready())
+
+    pcap.write(path)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", nargs="?", type=Path, default=Path(__file__).parent / "pcaps")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    outputs = {
+        "postgresql-md5-copy.pcap": md5_capture,
+        "postgresql-scram-auth.pcap": scram_capture,
+        "negative-controls.pcap": negative_capture,
+    }
+    for name, make in outputs.items():
+        make(args.out / name)
+        print(args.out / name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

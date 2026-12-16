@@ -35,7 +35,14 @@ protocol model. A Python rewrite is planned in
   keeps TCP port 502 and recognizes well-formed MBAP content on another TCP
   port, its session state keeps the request direction, and its packet and
   session tests use specification values (the packet tests on the cyberlab
-  and public captures they name); `examples/websocket/` (#40), a
+  and public captures they name); `examples/postgresql/` (#192), a
+  PostgreSQL frontend/backend plugin made with `init`, not a port: every
+  attribute is a hook, its hook classification recognizes conservative
+  PostgreSQL wire content on any TCP port, its session state reassembles
+  each direction's message stream, its simple-query attribute is the
+  leading keyword only (never query text), and its packet, session and
+  deterministic synthetic-capture tests are packed or generated in the
+  repository; `examples/websocket/` (#40), a
   WebSocket (RFC 6455) plugin made with
   `init`, not a port: every attribute is a hook, and its session state
   follows the TCP session (`src/websocket_example_impl.c` says where
@@ -67,10 +74,11 @@ protocol model. A Python rewrite is planned in
   frames of the batch-3 traces (never committed) or packed from the RFCs,
   and `smtp` and `dcerpc` have session tests. Labels are
   `<protocol>_example`, ids 950-999 (the ports, `websocket` and `ocpp` at
-  976-993, `mqtt_ext` at 974, `s7comm_ext` at 975, `modbus` at 950, the
-  batch-3 plugins at 994-999), profile 1.10.2 pinned for the ports and the
+  976-993, `mqtt_ext` at 974, `s7comm_ext` at 975, `modbus` at 950,
+  `postgresql` at 951, the batch-3 plugins at 994-999), profile 1.10.2
+  pinned for the ports, `postgresql` and the
   batch-3 plugins (1.11.0 for `modbus`, `websocket`, `ocpp`, `mqtt_ext`
-  and `s7comm_ext`). All 27 build and pass their packet tests against
+  and `s7comm_ext`). All 28 build and pass their packet tests against
   mmt-dpi 1.10.2 (those five against 1.11.0; their SDK tests skip on an
   older SDK);
   `examples/README.md` lists each one's label, id,
@@ -80,8 +88,9 @@ protocol model. A Python rewrite is planned in
   `generate --check`, the ports' packet tests against the corpus, a source
   for every value of the others', one `through` test per parent of an
   example (OCPP's two: `websocket_example:offset=0` and `tcp`), a source
-  for every session test, `tests/session-*.yaml`, and
-  the two `ws_inflate` copies identical)
+  for every session test, `tests/session-*.yaml`, the two `ws_inflate`
+  copies identical, and the PostgreSQL synthetic captures byte-for-byte
+  reproducible)
   and `test_sdk.py` (`validate`, `build` and `test --sanitize` on each
   one, then each parent's classification broken, which fails only the
   run through it and the session tests; the WebSocket and OCPP examples'

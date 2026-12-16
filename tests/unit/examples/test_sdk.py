@@ -1,7 +1,8 @@
 """The examples (plan T5.1, #28: "CI builds and tests every ported
 example"; the WebSocket example, #40; the OCPP 1.6-J example, #41; the
-Modbus/TCP example, #183; the S7comm extension example, #184; the MQTT
-extension example, #185; the batch-3 examples, #178-#181) against a real
+Modbus/TCP example, #183; the PostgreSQL example, #192; the S7comm extension
+example, #184; the MQTT extension example, #185; the batch-3 examples,
+#178-#181) against a real
 mmt-dpi SDK.
 
 Each ``examples/<name>/`` project is copied, without its ``build/``, to a
@@ -86,6 +87,7 @@ HOOKED = {
     "mongodb": ("PROTO_TCP", "PROTO_UDP"),
     "tcp": ("PROTO_IP", "PROTO_IPV6"),
     "ocpp": ("PROTO_TCP", "PROTO_UDP"),
+    "postgresql": ("PROTO_TCP", "PROTO_UDP"),
     "smtp": ("PROTO_TCP", "PROTO_UDP"),
     "snmp": ("PROTO_UDP", "PROTO_TCP"),
     "tftp": ("PROTO_UDP", "PROTO_TCP"),
@@ -204,7 +206,7 @@ def _runs(project: Path) -> tuple[int, int]:
 
 
 def test_every_example_is_tested() -> None:
-    assert len(NAMES) == 27
+    assert len(NAMES) == 28
     assert set(NAMES) >= NO_PARENT
     assert set(HOOKED) < set(PARENTED)
     assert set(HOOKED) > TWO_PARENTS
@@ -375,7 +377,7 @@ def test_only_the_run_through_the_parent_fails_when_its_classification_breaks(
     assert [p for p in failed if "session" not in p] == failed[:1], doc["result"]["packets"]
     assert "through" in failed[0], doc["result"]["packets"]
     sessions = [p for p in failed if "session" in p]
-    has_sessions = project.name in ("dcerpc", "modbus", "ocpp", "smtp", "websocket")
+    has_sessions = project.name in ("dcerpc", "modbus", "ocpp", "postgresql", "smtp", "websocket")
     assert bool(sessions) == has_sessions, failed
     for session in sessions:
         # Its packets of the plugin's are not classified any more.

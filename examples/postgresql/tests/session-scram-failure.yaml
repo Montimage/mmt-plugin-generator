@@ -1,0 +1,170 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol)
+# and RFC 5802's SCRAM message shape (the nonces and proofs here are synthetic).
+schema: 1
+id: "postgresql/session-scram-failure"
+model: "postgresql"
+summary: "A SCRAM-SHA-256 login that ends in ErrorResponse 28P01"
+source: "PostgreSQL 17 documentation sections 55.1, 55.2 and 55.7: message layout, SASL authentication and ErrorResponse"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "startup_user"
+      type: "MMT_STRING_DATA"
+    - name: "ssl_request"
+      type: "MMT_U8_DATA"
+    - name: "auth_type"
+      type: "MMT_U32_DATA"
+    - name: "auth_method"
+      type: "MMT_STRING_DATA"
+    - name: "auth_result"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate_class"
+      type: "MMT_STRING_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "cleartext startup"
+    bytes:
+      - "00 00 00 23 00 03 00 00 75 73 65 72 00 62 61 64"
+      - "00 64 61 74 61 62 61 73 65 00 66 6c 65 65 74 64"
+      - "62 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 74 61 72 74 75 70 20 6d 65 73 73 61 67 65"
+        - name: "message_length"
+          value: 35
+        - name: "message_count"
+          value: 1
+        - name: "startup_user"
+          value: "62 61 64"
+        - name: "ssl_request"
+          value: 0
+  - from: "server"
+    text: "AuthenticationSASL advertising SCRAM-SHA-256"
+    bytes:
+      - "52 00 00 00 17 00 00 00 0a 53 43 52 41 4d 2d 53"
+      - "48 41 2d 32 35 36 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 23
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "auth_type"
+          value: 10
+        - name: "auth_method"
+          value: "73 63 72 61 6d 2d 73 68 61 2d 32 35 36"
+  - from: "client"
+    text: "SASL initial response"
+    bytes:
+      - "70 00 00 00 32 53 43 52 41 4d 2d 53 48 41 2d 32"
+      - "35 36 00 00 00 00 1c 6e 3d 62 61 64 2c 72 3d 73"
+      - "79 6e 74 68 65 74 69 63 63 6c 69 65 6e 74 6e 6f"
+      - "6e 63 65"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 41 53 4c 20 69 6e 69 74 69 61 6c 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_length"
+          value: 50
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+  - from: "server"
+    text: "AuthenticationSASLContinue"
+    bytes:
+      - "52 00 00 00 50 00 00 00 0b 72 3d 73 79 6e 74 68"
+      - "65 74 69 63 63 6c 69 65 6e 74 6e 6f 6e 63 65 73"
+      - "79 6e 74 68 65 74 69 63 73 65 72 76 65 72 6e 6f"
+      - "6e 63 65 2c 73 3d 63 33 6c 75 64 47 68 6c 64 47"
+      - "6c 6a 4c 58 4e 68 62 48 51 3d 2c 69 3d 34 30 39"
+      - "36"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "41 75 74 68 65 6e 74 69 63 61 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 80
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "auth_type"
+          value: 11
+        - name: "auth_method"
+          value: "73 63 72 61 6d 2d 73 68 61 2d 32 35 36"
+  - from: "client"
+    text: "SASL response with a wrong proof"
+    bytes:
+      - "70 00 00 00 64 63 3d 62 69 77 73 2c 72 3d 73 79"
+      - "6e 74 68 65 74 69 63 63 6c 69 65 6e 74 6e 6f 6e"
+      - "63 65 73 79 6e 74 68 65 74 69 63 73 65 72 76 65"
+      - "72 6e 6f 6e 63 65 2c 70 3d 41 41 41 41 41 41 41"
+      - "41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41"
+      - "41 41 41 41 41 41 41 41 41 41 41 41 41 41 41 41"
+      - "41 41 41 41 3d"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 41 53 4c 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_length"
+          value: 100
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+  - from: "server"
+    text: "ErrorResponse: password authentication failed"
+    bytes:
+      - "45 00 00 00 42 53 45 52 52 4f 52 00 43 32 38 50"
+      - "30 31 00 4d 70 61 73 73 77 6f 72 64 20 61 75 74"
+      - "68 65 6e 74 69 63 61 74 69 6f 6e 20 66 61 69 6c"
+      - "65 64 20 66 6f 72 20 75 73 65 72 20 22 62 61 64"
+      - "22 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "45 72 72 6f 72 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_length"
+          value: 66
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 0
+        - name: "auth_result"
+          value: "45 72 72 6f 72 52 65 73 70 6f 6e 73 65"
+        - name: "sqlstate"
+          value: "32 38 50 30 31"
+        - name: "sqlstate_class"
+          value: "32 38"

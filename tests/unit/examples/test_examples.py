@@ -1,6 +1,7 @@
 """The examples (plan T5.1, #28; the WebSocket example, #40; the OCPP 1.6-J
-example, #41; the Modbus/TCP example, #183; the S7comm extension example,
-#184; the MQTT extension example, #185; the batch-3 examples, #178-#181),
+example, #41; the Modbus/TCP example, #183; the PostgreSQL example, #192;
+the S7comm extension example, #184; the MQTT extension example, #185;
+the batch-3 examples, #178-#181),
 without an SDK.
 
 Every example model of the corpus (``kind: example`` in
@@ -95,6 +96,7 @@ NEW = [
     "modbus",
     "mqtt_ext",
     "ocpp",
+    "postgresql",
     "s7comm_ext",
     "smtp",
     "snmp",

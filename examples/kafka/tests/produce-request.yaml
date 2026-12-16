@@ -1,0 +1,111 @@
+# Packet test of the kafka_example plugin, issue #193.
+# Values from the Apache Kafka protocol guide (ProduceRequest v7, ProduceResponse).
+schema: 1
+id: "kafka/produce-request"
+model: "kafka"
+summary: "A ProduceRequest v7 for topics metrics and events with one synthetic record batch each, on non-standard TCP port 29092"
+through: "tcp:dport=29092,sport=49152"
+parent:
+  kind: "stack"
+  path:
+    - "ethernet"
+    - "ip"
+    - "tcp"
+  selector: "TCP destination port 29092 (not Kafka's registered 9092)"
+  source: "Apache Kafka protocol guide: a request is a 4-byte length prefix, then api_key, api_version, correlation_id and client id"
+bytes:
+  - "00 00 00 cb 00 00 00 07 00 00 00 02 00 12 73 79"
+  - "6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+  - "ff ff 00 01 00 00 13 88 00 00 00 02 00 07 6d 65"
+  - "74 72 69 63 73 00 00 00 01 00 00 00 00 00 00 00"
+  - "3d 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 06"
+  - "65 76 65 6e 74 73 00 00 00 01 00 00 00 00 00 00"
+  - "00 3d 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+  - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+bytes_source: "packed from the Apache Kafka protocol guide: length 203, ProduceRequest v7 (transactional_id null, acks 1, timeout 5000), topics metrics and events with partition 0 and a 61-byte synthetic record batch (magic 2) each"
+expect:
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a request is sent by the client (Apache Kafka protocol guide, request header)"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "72 65 71 75 65 73 74"
+      text: "request"
+      source: "the first complete frame is a request (api_key present)"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+      offset: 0
+      length: 4
+      value: 203
+      source: "the length prefix packed above: the message bytes without the prefix"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "one complete Kafka frame in the segment"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+      offset: 4
+      length: 2
+      value: 0
+      source: "Produce is api_key 0 (Apache Kafka protocol guide)"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+      offset: 4
+      length: 2
+      value: "50 72 6f 64 75 63 65"
+      text: "Produce"
+      source: "the name of api_key 0 (Apache Kafka protocol guide)"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+      offset: 6
+      length: 2
+      value: 7
+      source: "the request header packed above"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+      offset: 8
+      length: 4
+      value: 2
+      source: "the request header packed above"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+      offset: 14
+      length: 18
+      value: "73 79 6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+      text: "synthetic-producer"
+      source: "the request header's client id, packed above"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+      offset: 40
+      length: 4
+      value: 2
+      source: "the ProduceRequest topics array declares two topics, packed above"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+      offset: 46
+      length: 7
+      value: "6d 65 74 72 69 63 73 2c 65 76 65 6e 74 73"
+      text: "metrics,events"
+      source: "the request's first 3 topic names, comma-separated: metrics (offset 46) and events (offset 128)"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "a request has no error code"

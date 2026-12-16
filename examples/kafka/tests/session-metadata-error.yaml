@@ -1,0 +1,168 @@
+# Session test of the kafka_example plugin, issue #193.
+# Values from the Apache Kafka protocol guide (MetadataRequest/MetadataResponse v4).
+schema: 1
+id: "kafka/session-metadata-error"
+model: "kafka"
+summary: "A MetadataResponse error (UNKNOWN_TOPIC_OR_PARTITION, code 3) and a four-topic request: only the first three topics are reported"
+source: "Apache Kafka protocol guide: MetadataResponse v4; error code 3 is UNKNOWN_TOPIC_OR_PARTITION"
+session:
+  through: "tcp:dport=39092,sport=40000"
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "MetadataRequest v4 for the topic ghost"
+    bytes:
+      - "00 00 00 25 00 03 00 04 00 00 00 05 00 0f 73 79"
+      - "6e 74 68 65 74 69 63 2d 61 64 6d 69 6e 00 00 00"
+      - "01 00 05 67 68 6f 73 74 01"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 37
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 5
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 61 64 6d 69 6e"
+        - name: "topic_count"
+          value: 1
+        - name: "topics"
+          value: "67 68 6f 73 74"
+  - from: "server"
+    text: "MetadataResponse v4: topic ghost failed, error code 3"
+    bytes:
+      - "00 00 00 48 00 00 00 05 00 00 00 01 00 00 00 01"
+      - "00 0b 62 72 6f 6b 65 72 31 2e 6c 61 62 00 00 71"
+      - "a4 ff ff 00 11 73 79 6e 74 68 65 74 69 63 2d 63"
+      - "6c 75 73 74 65 72 00 00 00 01 00 00 00 01 00 03"
+      - "00 05 67 68 6f 73 74 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 72
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 5
+        - name: "error_code"
+          value: 3
+  - from: "client"
+    text: "MetadataRequest v4 for four topics: only the first three are reported"
+    bytes:
+      - "00 00 00 3d 00 03 00 04 00 00 00 06 00 0f 73 79"
+      - "6e 74 68 65 74 69 63 2d 61 64 6d 69 6e 00 00 00"
+      - "04 00 07 6d 65 74 72 69 63 73 00 06 65 76 65 6e"
+      - "74 73 00 04 6c 6f 67 73 00 06 74 72 61 63 65 73"
+      - "01"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 61
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 6
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 61 64 6d 69 6e"
+        - name: "topic_count"
+          value: 4
+        - name: "topics"
+          value: "6d 65 74 72 69 63 73 2c 65 76 65 6e 74 73 2c 6c 6f 67 73"
+  - from: "server"
+    text: "MetadataResponse v4 for the four topics, error code 0"
+    bytes:
+      - "00 00 00 fd 00 00 00 06 00 00 00 01 00 00 00 01"
+      - "00 0b 62 72 6f 6b 65 72 31 2e 6c 61 62 00 00 71"
+      - "a4 ff ff 00 11 73 79 6e 74 68 65 74 69 63 2d 63"
+      - "6c 75 73 74 65 72 00 00 00 01 00 00 00 04 00 00"
+      - "00 07 6d 65 74 72 69 63 73 00 00 00 00 01 00 00"
+      - "00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+      - "00 00 00 01 00 00 00 01 00 00 00 01 00 00 00 00"
+      - "00 00 00 06 65 76 65 6e 74 73 00 00 00 00 01 00"
+      - "00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00"
+      - "01 00 00 00 01 00 00 00 01 00 00 00 01 00 00 00"
+      - "00 00 00 00 04 6c 6f 67 73 00 00 00 00 01 00 00"
+      - "00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+      - "00 00 00 01 00 00 00 01 00 00 00 01 00 00 00 00"
+      - "00 00 00 06 74 72 61 63 65 73 00 00 00 00 01 00"
+      - "00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00"
+      - "01 00 00 00 01 00 00 00 01 00 00 00 01 00 00 00"
+      - "00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 253
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 6
+        - name: "error_code"
+          value: 0

@@ -1,0 +1,332 @@
+# Session test of the kafka_example plugin, issue #193.
+# Values from the Apache Kafka protocol guide (requests and responses v0 headers).
+schema: 1
+id: "kafka/session-produce-fetch"
+model: "kafka"
+summary: "ApiVersions, a ProduceRequest reassembled across two segments, Fetch, a retransmission and an unmatched response on TCP port 29092"
+source: "Apache Kafka protocol guide: the request/response frame, the request header v0/v1 and the response header v0 (correlation id only)"
+session:
+  through: "tcp:dport=29092,sport=49152"
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "ApiVersionsRequest v0"
+    bytes:
+      - "00 00 00 1c 00 12 00 00 00 00 00 01 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 28
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 18
+        - name: "api_name"
+          value: "41 70 69 56 65 72 73 69 6f 6e 73"
+        - name: "api_version"
+          value: 0
+        - name: "correlation_id"
+          value: 1
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+  - from: "server"
+    text: "ApiVersionsResponse, error code 0"
+    bytes:
+      - "00 00 00 22 00 00 00 01 00 00 00 00 00 04 00 00"
+      - "00 00 00 08 00 01 00 00 00 0c 00 03 00 00 00 08"
+      - "00 12 00 00 00 02"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 34
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 18
+        - name: "api_name"
+          value: "41 70 69 56 65 72 73 69 6f 6e 73"
+        - name: "api_version"
+          value: 0
+        - name: "correlation_id"
+          value: 1
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "ProduceRequest v7, first segment: cut inside the client id"
+    bytes:
+      - "00 00 00 cb 00 00 00 07 00 00 00 02 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+      - "ff ff"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_count"
+          value: 0
+  - from: "client"
+    text: "ProduceRequest v7, second segment: the frame completes here"
+    bytes:
+      - "00 01 00 00 13 88 00 00 00 02 00 07 6d 65 74 72"
+      - "69 63 73 00 00 00 01 00 00 00 00 00 00 00 3d 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 06 65"
+      - "76"
+      - "65 6e 74 73 00 00 00 01 00 00 00 00 00 00 00 3d"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 203
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 0
+        - name: "api_name"
+          value: "50 72 6f 64 75 63 65"
+        - name: "api_version"
+          value: 7
+        - name: "correlation_id"
+          value: 2
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+        - name: "topic_count"
+          value: 2
+        - name: "topics"
+          value: "6d 65 74 72 69 63 73 2c 65 76 65 6e 74 73"
+  - from: "server"
+    text: "ProduceResponse v7, error code 0"
+    bytes:
+      - "00 00 00 61 00 00 00 02 00 00 00 02 00 07 6d 65"
+      - "74 72 69 63 73 00 00 00 01 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 64 ff ff ff ff ff ff ff ff 00"
+      - "00 00 00 00 00 00 00 00 06 65 76 65 6e 74 73 00"
+      - "00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "64 ff ff ff ff ff ff ff ff 00 00 00 00 00 00 00"
+      - "00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 97
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 0
+        - name: "api_name"
+          value: "50 72 6f 64 75 63 65"
+        - name: "api_version"
+          value: 7
+        - name: "correlation_id"
+          value: 2
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "FetchRequest v11"
+    bytes:
+      - "00 00 00 90 00 01 00 0b 00 00 00 03 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+      - "ff ff ff ff 00 00 01 f4 00 00 00 01 00 10 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 02 00 07 6d"
+      - "65 74 72 69 63 73 00 00 00 01 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 ff ff ff ff ff ff"
+      - "ff ff 00 10 00 00 00 06 65 76 65 6e 74 73 00 00"
+      - "00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 ff ff ff ff ff ff ff ff 00 10 00 00 00 00"
+      - "00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 144
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 1
+        - name: "api_name"
+          value: "46 65 74 63 68"
+        - name: "api_version"
+          value: 11
+        - name: "correlation_id"
+          value: 3
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6f 6e 73 75 6d 65 72"
+        - name: "topic_count"
+          value: 2
+        - name: "topics"
+          value: "6d 65 74 72 69 63 73 2c 65 76 65 6e 74 73"
+  - from: "server"
+    text: "FetchResponse v11, error code 0"
+    bytes:
+      - "00 00 00 7f 00 00 00 03 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 02 00 07 6d 65 74 72 69 63 73 00"
+      - "00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "64 00 00 00 00 00 00 00 64 00 00 00 00 00 00 00"
+      - "00 ff ff ff ff ff ff ff ff 00 00 00 00 00 06 65"
+      - "76 65 6e 74 73 00 00 00 01 00 00 00 00 00 00 00"
+      - "00 00 00 00 00 00 64 00 00 00 00 00 00 00 64 00"
+      - "00 00 00 00 00 00 00 ff ff ff ff ff ff ff ff 00"
+      - "00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 127
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 1
+        - name: "api_name"
+          value: "46 65 74 63 68"
+        - name: "api_version"
+          value: 11
+        - name: "correlation_id"
+          value: 3
+        - name: "error_code"
+          value: 0
+  - from: "server"
+    text: "a retransmitted FetchResponse reports only its direction, no frame"
+    retransmit: true
+    bytes:
+      - "00 00 00 7f 00 00 00 03"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+  - from: "server"
+    text: "an unmatched response, correlation id 77: no request context"
+    bytes:
+      - "00 00 00 10 00 00 00 4d 00 00 00 08 00 00 00 00"
+      - "00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 16
+        - name: "frame_count"
+          value: 1
+        - name: "correlation_id"
+          value: 77
+  - from: "client"
+    text: "MetadataRequest v4 for metrics, events and logs"
+    bytes:
+      - "00 00 00 35 00 03 00 04 00 00 00 04 00 0f 73 79"
+      - "6e 74 68 65 74 69 63 2d 61 64 6d 69 6e 00 00 00"
+      - "03 00 07 6d 65 74 72 69 63 73 00 06 65 76 65 6e"
+      - "74 73 00 04 6c 6f 67 73 01"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 53
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 4
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 61 64 6d 69 6e"
+        - name: "topic_count"
+          value: 3
+        - name: "topics"
+          value: "6d 65 74 72 69 63 73 2c 65 76 65 6e 74 73 2c 6c 6f 67 73"
+  - from: "server"
+    text: "MetadataResponse v4, three known topics"
+    bytes:
+      - "00 00 00 cc 00 00 00 04 00 00 00 01 00 00 00 01"
+      - "00 0b 62 72 6f 6b 65 72 31 2e 6c 61 62 00 00 71"
+      - "a4 ff ff 00 11 73 79 6e 74 68 65 74 69 63 2d 63"
+      - "6c 75 73 74 65 72 00 00 00 01 00 00 00 03 00 00"
+      - "00 07 6d 65 74 72 69 63 73 00 00 00 00 01 00 00"
+      - "00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+      - "00 00 00 01 00 00 00 01 00 00 00 01 00 00 00 00"
+      - "00 00 00 06 65 76 65 6e 74 73 00 00 00 00 01 00"
+      - "00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00"
+      - "01 00 00 00 01 00 00 00 01 00 00 00 01 00 00 00"
+      - "00 00 00 00 04 6c 6f 67 73 00 00 00 00 01 00 00"
+      - "00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+      - "00 00 00 01 00 00 00 01 00 00 00 01 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 204
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 4
+        - name: "error_code"
+          value: 0

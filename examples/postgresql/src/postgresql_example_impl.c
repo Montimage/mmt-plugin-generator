@@ -1017,6 +1017,60 @@ static bool pg_command_complete_shape(const uint8_t *body, unsigned n)
     return false;
 }
 
+/* A frontend Describe's body is 'S' or 'P' and the statement or portal name
+ * as a NUL-terminated string that ends exactly at the body end: an earlier
+ * NUL would end the name before the body does, leaving trailing bytes. */
+static bool pg_describe_shape(const uint8_t *body, unsigned n)
+{
+    unsigned i;
+
+    if (n < 2 || (body[0] != 'S' && body[0] != 'P') || body[n - 1] != 0) {
+        return false;
+    }
+    for (i = 1; i + 1 < n; i++) {
+        if (body[i] == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A backend DataRow's body is an int16 field count and exactly that many
+ * int32 length/value pairs: -1 is a NULL, a nonnegative length consumes
+ * exactly that many bytes, and the consumed bytes end exactly at the body
+ * end. A negative count or a reserved negative length other than -1 is not
+ * a DataRow. */
+static bool pg_datarow_shape(const uint8_t *body, unsigned n)
+{
+    unsigned pos = 2;
+    int count, i;
+
+    if (n < 2) {
+        return false;
+    }
+    count = (int16_t)pg_be16(body);
+    if (count < 0) {
+        return false;
+    }
+    for (i = 0; i < count; i++) {
+        uint32_t len;
+
+        if (pos + 4 > n) {
+            return false;
+        }
+        len = pg_be32(body + pos);
+        pos += 4;
+        if (len == 0xffffffffu) {
+            continue; /* a NULL: no bytes */
+        }
+        if ((int32_t)len < 0 || len > n - pos) {
+            return false;
+        }
+        pos += len;
+    }
+    return pos == n;
+}
+
 /* Which side the first typed message comes from: 1 frontend, 0 backend, -1
  * unknown. Overlapping type letters are resolved by their fixed shapes where
  * possible. */
@@ -1043,7 +1097,20 @@ static int pg_first_typed_side(const uint8_t *p, unsigned n)
     case 'E':
         return length == 4 ? 1 : 0;
     case 'D':
-        return length >= 6 ? 0 : 1;
+        /* Describe (frontend) and DataRow (backend) share the type letter.
+         * Only an exact shape decides: a length alone proves nothing, a
+         * named portal or statement makes a Describe as long as a DataRow.
+         * When the body is incomplete or neither shape is provable, the side
+         * is unknown and the port and session-direction fallbacks decide. */
+        if (body <= n - 5) {
+            bool describe = pg_describe_shape(p + 5, body);
+            bool datarow = pg_datarow_shape(p + 5, body);
+
+            if (describe != datarow) {
+                return describe ? 1 : 0;
+            }
+        }
+        return -1;
     case 'C':
         if (body <= n - 5) {
             if (pg_command_complete_shape(p + 5, body)) {

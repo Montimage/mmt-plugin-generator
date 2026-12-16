@@ -346,6 +346,10 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   consumed and the cleartext startup that follows still parses.
   `tests/session-gssapi-accepted.yaml` covers the `G` answer: the rest of
   the stream is opaque, even bytes shaped like a query.
+  `tests/session-midstream-describe.yaml` covers a midstream session whose
+  first claimed packet is a frontend Describe of a named portal: the exact
+  message shape, not its length, decides the session's direction (a
+  backend DataRow of the same length must not claim it).
 - **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
   deterministically writes the three committed captures in
   `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`

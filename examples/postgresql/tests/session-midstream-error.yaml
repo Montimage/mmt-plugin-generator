@@ -1,0 +1,70 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/session-midstream-error"
+model: "postgresql"
+summary: "A session joined midstream: an ordinary query's ErrorResponse is not an authentication result"
+source: "PostgreSQL 17 documentation sections 55.1 and 55.7 and appendix A: the message layout, ErrorResponse, SQLSTATE 42P01 undefined table"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "query_keyword"
+      type: "MMT_STRING_DATA"
+    - name: "auth_result"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate"
+      type: "MMT_STRING_DATA"
+    - name: "sqlstate_class"
+      type: "MMT_STRING_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "SELECT 1: the first packet the capture keeps, in a session whose startup it missed"
+    bytes:
+      - "51 00 00 00 0d 53 45 4c 45 43 54 20 31 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 69 6d 70 6c 65 20 71 75 65 72 79"
+        - name: "message_length"
+          value: 13
+        - name: "message_count"
+          value: 1
+        - name: "query_keyword"
+          value: "53 45 4c 45 43 54"
+  - from: "server"
+    text: "ErrorResponse 42P01 (an ordinary SQL error, not an authentication failure) and ReadyForQuery"
+    bytes:
+      - "45 00 00 00 3c 53 45 52 52 4f 52 00 43 34 32 50"
+      - "30 31 00 4d 72 65 6c 61 74 69 6f 6e 20 22 6e 6f"
+      - "5f 73 75 63 68 5f 74 61 62 6c 65 22 20 64 6f 65"
+      - "73 20 6e 6f 74 20 65 78 69 73 74 00 00 5a 00 00"
+      - "00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "45 72 72 6f 72 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_length"
+          value: 60
+        - name: "message_count"
+          value: 2
+        - name: "auth_result"
+          status: "absent"
+        - name: "sqlstate"
+          value: "34 32 50 30 31"
+        - name: "sqlstate_class"
+          value: "34 32"

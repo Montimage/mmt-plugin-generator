@@ -316,6 +316,11 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   complete message that ends there. CopyData is counted as its payload
   bytes arrive, so a multi-thousand-row COPY stream split over segments
   still has correct `copy_bytes` and cumulative `copy_total_bytes`.
+  A capture-truncated segment (fewer bytes captured than the IP length
+  says were on the wire) is accounted by positions, never parsed at a
+  wrong offset: bytes missing inside the current message are dropped
+  within it, so the stream stays aligned and their CopyData positions
+  count as wire bytes; bytes missing anywhere else lose the direction.
   Authentication state also interprets a frontend `p` message as a
   password, SASLInitialResponse or SASLResponse, as the protocol makes
   that type byte contextual.
@@ -324,7 +329,14 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   SSLRequest, 0 after a cleartext startup without one). `auth_type` is
   the numeric PostgreSQL authentication code; `auth_method` is a short
   normalized name (`md5`, `cleartext`, `scram-sha-256`). `auth_result` is
-  `AuthenticationOk` or `ErrorResponse`; an ErrorResponse also exposes
+  `AuthenticationOk` (only the authentication request whose code is 0 —
+  AuthenticationSASLFinal ends the SASL exchange, not the authentication)
+  or `ErrorResponse`, and the failure is reported only with evidence of
+  authentication: the session is in its startup phase (it never is for a
+  session joined midstream, unless one of its authentication requests is
+  seen), or the error's SQLSTATE class is 28, the authentication-specific
+  one; an ordinary query's error is never an authentication result. An
+  ErrorResponse also exposes
   `sqlstate` (for example `28P01`) and `sqlstate_class` (`28`). A simple
   query exports only `query_keyword`: the first SQL keyword, plus a fixed
   object keyword for CREATE, ALTER and DROP (`CREATE ROLE`, for example).
@@ -358,8 +370,13 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   `tests/session-midstream-command-complete.yaml` covers the converse: a
   backend CommandComplete of START TRANSACTION must not be read as a
   frontend Close merely because the type letter and C-string shape overlap.
+  `tests/session-midstream-error.yaml` covers a session joined midstream
+  whose ordinary query ErrorResponse (42P01) is not an authentication
+  result, and `tests/session-scram-final-error.yaml` covers an
+  AuthenticationSASLFinal that is not AuthenticationOk: the ErrorResponse
+  28P01 after it is the authentication's failure.
 - **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
-  deterministically writes the three committed captures in
+  deterministically writes the four committed captures in
   `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`
   first checks that regeneration is byte-for-byte stable, builds the
   plugin against `MMT_BASE`, and runs
@@ -373,7 +390,16 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   is 1,000. `postgresql-scram-auth.pcap` (successful SCRAM login and a
   failed login) classified 17/17 expected frames, with 15/15 message
   lengths, 5/5 authentication types, 2/2 startup users and the 28P01
-  SQLSTATE agreeing. `negative-controls.pcap` adds a two-packet positive
+  SQLSTATE agreeing. `postgresql-truncated-copy.pcap` is the MD5/COPY
+  scenario with one COPY segment capture-truncated (600 of its 997
+  payload bytes captured, the hole inside one CopyData message): the
+  stream must stay aligned across it — the COPY 1000 completion is read,
+  the copy byte count reaches the stream's whole 13,893 payload bytes
+  and the CREATE ROLE after it still completes — which
+  `tests/unit/examples/test_sdk.py`'s
+  `test_postgresql_copy_reassembly_survives_a_capture_truncated_segment`
+  checks (tshark is no reference there: its own reassembly breaks on the
+  same hole). `negative-controls.pcap` adds a two-packet positive
   control around representative HTTP, SSH, TLS, Modbus and MQTT streams
   and a binary stream whose only payload is exactly empty-CopyData-shaped
   bytes: both positive packets classified and no negative packet became

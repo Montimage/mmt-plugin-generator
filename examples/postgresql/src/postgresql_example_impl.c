@@ -17,6 +17,15 @@
  * segments still has a useful byte count. The copy_total_bytes attribute is
  * the session total; copy_bytes is this segment's contribution.
  *
+ * A capture may truncate a segment: the IP length says how many payload
+ * bytes were on the wire, but fewer are captured. The missing bytes are
+ * accounted by their positions, never parsed: inside the current message
+ * they are dropped within it (the stream stays aligned; their CopyData
+ * positions count as wire bytes, since the message type they belong to is
+ * certain), anywhere else the direction is lost rather than parsed at a
+ * wrong offset. A message incomplete that way is parsed only up to its
+ * contiguous captured prefix, as it already is past the buffer cap.
+ *
  * Privacy: a simple query's text is read only far enough to classify its
  * leading SQL keyword. For CREATE, ALTER and DROP an object keyword from a
  * fixed list (ROLE, TABLE, ...) is added, so CREATE ROLE can be told from
@@ -93,9 +102,14 @@ struct pg_direction {
     uint8_t head[8];     /* the startup length/version or typed message header being received */
     unsigned head_len;
     uint64_t total, got; /* the message's whole length, and the bytes received (0, 0: none yet) */
+    uint64_t hole;       /* the message position of the first byte a truncated capture never
+                            carried (PG_NO_HOLE: none); bytes past it are not contiguous, so
+                            only the positions move and the contiguous prefix alone is parsed */
     uint8_t type;
     uint8_t *msg;        /* its first PG_BUF bytes */
 };
+
+#define PG_NO_HOLE UINT64_MAX
 
 struct pg_session {
     bool stamped;
@@ -108,6 +122,13 @@ struct pg_session {
     bool tls;           /* the backend answered S or G: the rest is opaque (TLS or GSSAPI) */
     unsigned auth_state;
     bool auth_done;
+    /* The startup/authentication phase, in which an ErrorResponse is the
+     * authentication's failure: from the startup packet on (never for a
+     * session joined midstream, unless one of its authentication requests
+     * is seen) until AuthenticationOk, the failure itself or the first
+     * ReadyForQuery. Out of it, only an authentication-specific SQLSTATE
+     * (class 28) still reports the result. */
+    bool auth_phase;
     bool has_auth_mechanism;
     char auth_mechanism[PG_TEXT + 1];
     uint64_t copy_total;
@@ -789,12 +810,22 @@ static void pg_auth_message(struct pg_session *s, const uint8_t *body, unsigned 
     } else if (code == 7 || code == 8) {
         s->auth_state = PG_AUTH_GSSAPI_DATA;
     }
-    if (code == 0 || code == 12) {
-        if (first && !v->has_auth_result) {
+    /* An authentication request is authentication-specific evidence: it is
+     * sent only in the startup phase, so even a session joined midstream is
+     * in authentication while one is unanswered. AuthenticationSASLFinal
+     * (code 12) ends the SASL exchange, not the authentication: the server
+     * next sends AuthenticationOk or ErrorResponse, so only code 0 is the
+     * successful result. */
+    if (code != 0 && !s->auth_done) {
+        s->auth_phase = true;
+    }
+    if (code == 0) {
+        if (!v->has_auth_result) {
             pg_copy_text(v->auth_result, sizeof(v->auth_result), (const uint8_t *)"AuthenticationOk", 16);
             v->has_auth_result = true;
         }
         s->auth_done = true;
+        s->auth_phase = false;
         s->auth_state = PG_AUTH_NONE;
     }
 }
@@ -822,12 +853,20 @@ static void pg_error_message(struct pg_session *s, const uint8_t *body, unsigned
                 v->sqlstate_class[2] = '\0';
                 v->has_sqlstate = true;
             }
-            if (!s->auth_done) {
+            /* An ErrorResponse is the authentication's failure only with
+             * evidence of authentication: the session is in the startup
+             * phase, or the SQLSTATE is authentication-specific (class 28,
+             * invalid authorization specification — PostgreSQL's password,
+             * pg_hba and SASL failures, which ordinary queries do not
+             * raise). An ordinary query's error in a session joined
+             * midstream is never an authentication result. */
+            if (!s->auth_done && (s->auth_phase || (body[pos] == '2' && body[pos + 1] == '8'))) {
                 if (!v->has_auth_result) {
                     pg_copy_text(v->auth_result, sizeof(v->auth_result), (const uint8_t *)"ErrorResponse", 13);
                     v->has_auth_result = true;
                 }
                 s->auth_done = true;
+                s->auth_phase = false;
             }
             return;
         }
@@ -835,10 +874,14 @@ static void pg_error_message(struct pg_session *s, const uint8_t *body, unsigned
     }
 }
 
-static void pg_typed_message(struct pg_session *s, unsigned role, const uint8_t *p, uint64_t total, struct pg_view *v)
+/* One complete typed message. ``avail`` is how many of its bytes, from its
+ * start, are contiguously present in ``p``: the capture may have truncated
+ * the rest away (and PG_BUF caps what is kept of a long one), so the body
+ * is read only as far as it is really there. */
+static void pg_typed_message(struct pg_session *s, unsigned role, const uint8_t *p, uint64_t total, unsigned avail,
+                             struct pg_view *v)
 {
     uint32_t length = pg_be32(p + 1);
-    unsigned avail = total < PG_BUF ? (unsigned)total : PG_BUF;
     unsigned body_len;
     const uint8_t *body;
     const char *name;
@@ -858,6 +901,8 @@ static void pg_typed_message(struct pg_session *s, unsigned role, const uint8_t 
         pg_auth_message(s, body, body_len, v);
     } else if (role == PG_SERVER && type == 'E') {
         pg_error_message(s, body, body_len, v);
+    } else if (role == PG_SERVER && type == 'Z') {
+        s->auth_phase = false; /* the startup phase ends at the first ReadyForQuery */
     } else if (role == PG_CLIENT && type == 'Q' && body_len > 0) {
         if (!v->has_query_keyword) {
             pg_query_keyword(body, body_len, v->query_keyword, sizeof(v->query_keyword));
@@ -1051,16 +1096,67 @@ static void pg_bytes(struct pg_session *s, struct pg_direction *d, unsigned role
             v->copy_bytes += k;
             s->copy_total += k;
         }
-        if (d->got < PG_BUF) {
+        /* Bytes past a hole are not contiguous with the message's start, so
+         * they are not worth keeping: the message's contiguous prefix alone
+         * is parsed when it completes. */
+        if (d->got < PG_BUF && d->hole == PG_NO_HOLE) {
             unsigned room = (unsigned)(PG_BUF - d->got);
             memcpy(d->msg + d->got, p + i, k < room ? k : room);
         }
         d->got += k;
         i += k;
         if (d->got == d->total) {
-            pg_typed_message(s, role, d->msg, d->total, v);
+            uint64_t contiguous = d->hole == PG_NO_HOLE ? d->got : d->hole;
+            unsigned avail = contiguous < PG_BUF ? (unsigned)contiguous : PG_BUF;
+            pg_typed_message(s, role, d->msg, d->total, avail, v);
             d->total = d->got = 0;
+            d->hole = PG_NO_HOLE;
         }
+    }
+}
+
+/* Wire bytes of a segment the capture truncated away, right after its
+ * captured prefix: the segment's sequence numbers say exactly where they
+ * were, only their content is missing. Bytes missing inside the current
+ * message are dropped within it, so the stream stays aligned: the message's
+ * contiguous prefix is still parsed when it completes, as for the PG_BUF
+ * cap, and CopyData positions count as the wire bytes they are. Anything
+ * else loses the direction: a header, the untyped startup phase (whose
+ * framing depends on the missing content itself) or the bytes past a
+ * message's end give no evidence of where the next message starts, and
+ * parsing there would corrupt attributes. */
+static void pg_drop(struct pg_session *s, struct pg_direction *d, unsigned role, uint64_t missing, struct pg_view *v)
+{
+    if (missing == 0 || d->bad || s->tls) {
+        return;
+    }
+    while (missing > 0 && !d->bad) {
+        uint64_t room, k;
+
+        if ((role == PG_SERVER && (s->ssl_pending || s->gss_pending)) || d->untyped || d->total == 0) {
+            d->bad = true;
+            break;
+        }
+        room = d->total - d->got;
+        k = missing < room ? missing : room;
+        if (d->hole == PG_NO_HOLE) {
+            d->hole = d->got;
+        }
+        if (k != 0 && d->type == 'd') {
+            v->copy_bytes += (uint32_t)k;
+            s->copy_total += k;
+        }
+        d->got += k;
+        missing -= k;
+        if (d->got == d->total) {
+            uint64_t contiguous = d->hole == PG_NO_HOLE ? d->got : d->hole;
+            unsigned avail = contiguous < PG_BUF ? (unsigned)contiguous : PG_BUF;
+            pg_typed_message(s, role, d->msg, d->total, avail, v);
+            d->total = d->got = 0;
+            d->hole = PG_NO_HOLE;
+        }
+        /* Bytes missing past the message's end fall in the next header: the
+         * loop's guard loses the direction before they are accounted. */
     }
 }
 
@@ -1118,6 +1214,7 @@ static void pg_init_direction(struct pg_direction *d, bool untyped)
 {
     memset(d, 0, sizeof(*d));
     d->untyped = untyped;
+    d->hole = PG_NO_HOLE;
 }
 
 static void pg_init_session(struct pg_session *s, bool midstream, uint8_t client_dir)
@@ -1125,6 +1222,7 @@ static void pg_init_session(struct pg_session *s, bool midstream, uint8_t client
     memset(s, 0, sizeof(*s));
     s->ssl_state = -1;
     s->client_dir = client_dir;
+    s->auth_phase = !midstream; /* a session followed from its startup is in authentication until told */
     pg_init_direction(&s->dir[PG_CLIENT], !midstream);
     pg_init_direction(&s->dir[PG_SERVER], false);
 }
@@ -1175,6 +1273,7 @@ static void pg_session_packet(const ipacket_t *ipacket, unsigned tcp_index, stru
             skip = old;
         } else if (diff > 0) {
             d->total = d->got = 0; /* lost bytes: drop the message begun before them */
+            d->hole = PG_NO_HOLE;
             d->head_len = 0;
             d->lost = true;
         }
@@ -1184,6 +1283,15 @@ static void pg_session_packet(const ipacket_t *ipacket, unsigned tcp_index, stru
     v->scanned = true;
     if (skip < seg.n) {
         pg_bytes(s, d, role, seg.p + skip, seg.n - skip, v);
+    }
+    /* The wire bytes of this segment the capture cut away (seg.total counts
+     * them, seg.n does not) are accounted too, or the reassembly would go
+     * on parsing the bytes that follow them at the wrong message offset. */
+    {
+        unsigned hole_start = skip > seg.n ? skip : seg.n;
+        if (hole_start < seg.total) {
+            pg_drop(s, d, role, seg.total - hole_start, v);
+        }
     }
     v->ssl_request = s->ssl_state;
     v->copy_total_bytes = s->copy_total;
@@ -1490,7 +1598,9 @@ void postgresql_example_hook_session_data_init(ipacket_t *ipacket, unsigned inde
     set_session_timeout_delay(ipacket->session, PG_SESSION_TIMEOUT);
     s = calloc(1, sizeof(*s));
     if (s != NULL) {
-        pg_init_session(s, false, 0);
+        /* Reaching here means the classification never parsed this session's
+           start: it is joined midstream, so no startup phase is assumed. */
+        pg_init_session(s, true, 0);
         set_proto_session_data(ipacket->session, s, index);
     }
 }

@@ -107,12 +107,12 @@ packets:
         - name: "auth_method"
           value: "73 63 72 61 6d 2d 73 68 61 2d 32 35 36"
   - from: "client"
-    text: "SASL initial response"
+    text: "SASL initial response: the client-first-message with its GS2 header n,, (RFC 5802)"
     bytes:
-      - "70 00 00 00 36 53 43 52 41 4d 2d 53 48 41 2d 32"
-      - "35 36 00 00 00 00 20 6e 3d 61 70 70 75 73 65 72"
-      - "2c 72 3d 73 79 6e 74 68 65 74 69 63 63 6c 69 65"
-      - "6e 74 6e 6f 6e 63 65"
+      - "70 00 00 00 39 53 43 52 41 4d 2d 53 48 41 2d 32"
+      - "35 36 00 00 00 00 23 6e 2c 2c 6e 3d 61 70 70 75"
+      - "73 65 72 2c 72 3d 73 79 6e 74 68 65 74 69 63 63"
+      - "6c 69 65 6e 74 6e 6f 6e 63 65"
     expect:
       attributes:
         - name: "is_client"
@@ -120,7 +120,7 @@ packets:
         - name: "message_type"
           value: "53 41 53 4c 20 69 6e 69 74 69 61 6c 20 72 65 73 70 6f 6e 73 65"
         - name: "message_length"
-          value: 54
+          value: 57
         - name: "message_count"
           value: 1
         - name: "ssl_request"

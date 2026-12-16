@@ -328,6 +328,77 @@ def test_mqtt_ext_parsing_stops_before_ethernet_padding(
     assert attributes["remaining_length"]["values"] == {"3": 1}
 
 
+@pytest.mark.parametrize("project", ["postgresql"], indirect=True)
+def test_postgresql_copy_reassembly_survives_a_capture_truncated_segment(
+    project: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The committed ``postgresql-truncated-copy.pcap`` (#192): one COPY
+    segment's 997 payload bytes on the wire are captured only for their
+    first 600, the hole entirely inside one CopyData message. The stream
+    must stay aligned across it: the COPY 1000 completion is read, the copy
+    byte count reaches the stream's whole 13893 payload bytes (the hole's
+    CopyData positions count as the wire bytes they are) and the CREATE
+    ROLE after the COPY still completes. tshark is not the reference here:
+    its own reassembly breaks on the same hole, so the check is the
+    plugin's values, not a drift comparison."""
+    sdk, cc = str(_sdk()), _cc()
+    code, doc = _json(capsys, "build", "--sdk", sdk, "--cc", cc)
+    assert code == 0, (doc["error"], doc["diagnostics"])
+
+    capture = project / "tests" / "pcaps" / "postgresql-truncated-copy.pcap"
+    out = tmp_path / "truncated-eval"
+    script = REPO / "skills" / "mmt-plugin-generator" / "scripts" / "pcap_eval.py"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--sdk",
+            sdk,
+            "--plugin",
+            str(project / "build" / "mmtp_postgresql_example.so"),
+            "--label",
+            "postgresql_example",
+            "--parent",
+            "tcp:dport=55432",
+            "--capture",
+            str(capture),
+            "--out",
+            str(out),
+            "--cc",
+            cc,
+            "--synthetic",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, (done.stdout, done.stderr)
+    report = json.loads((out / "report.json").read_text())
+    assert report["verdict"] == "PASS", report
+
+    plugin = json.loads((out / "plugin.json").read_text())
+    attributes = plugin["attributes"]
+    assert attributes["command_tag"]["values"]["COPY 1000"] == 1
+    assert attributes["command_tag"]["values"]["CREATE ROLE"] == 1
+    assert attributes["command_rows"]["values"]["1000"] == 1
+
+    # The per-frame dump: the session's copy byte count reaches the stream's
+    # whole 13893 payload bytes, and so does the sum of the per-frame copy
+    # contributions — the truncated frame's 397 uncaptured bytes counted as
+    # the wire bytes they are (without them the sum would be 13496).
+    rows = [json.loads(line) for line in (out / "frames.jsonl").read_text().splitlines()]
+    totals = [
+        int(row["attributes"]["copy_total_bytes"])
+        for row in rows
+        if "copy_total_bytes" in row["attributes"]
+    ]
+    assert totals and max(totals) == 13893, totals
+    contributions = sum(
+        int(row["attributes"]["copy_bytes"]) for row in rows if "copy_bytes" in row["attributes"]
+    )
+    assert contributions == 13893, rows
+
+
 def _break_parent(project: Path, how: str) -> None:
     """Remove the example's parent classification, or make it wrong."""
     if how in ("hook", "deferred"):

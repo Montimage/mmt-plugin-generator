@@ -53,20 +53,26 @@ def tcp_frame(
 
 class Pcap:
     def __init__(self) -> None:
-        self.records: list[tuple[int, int, bytes]] = []
+        self.records: list[tuple[int, int, bytes, int]] = []
         self.tick = 0
 
-    def add(self, frame: bytes) -> None:
+    def add(self, frame: bytes, cut: int | None = None) -> None:
         # One millisecond per frame from 2026-01-01T00:00:00Z; deterministic.
+        # ``cut`` capture-truncates the frame: the record keeps its first cut
+        # bytes but the wire length is the frame's, as a snaplen cut on the
+        # wire does.
         self.tick += 1
         sec = 1767225600 + self.tick // 1000
         usec = (self.tick % 1000) * 1000
-        self.records.append((sec, usec, frame))
+        wire = len(frame)
+        if cut is not None:
+            frame = frame[:cut]
+        self.records.append((sec, usec, frame, wire))
 
     def write(self, path: Path) -> None:
         data = bytearray(struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1))
-        for sec, usec, frame in self.records:
-            data += struct.pack("<IIII", sec, usec, len(frame), len(frame))
+        for sec, usec, frame, wire in self.records:
+            data += struct.pack("<IIII", sec, usec, len(frame), wire)
             data += frame
         path.write_bytes(bytes(data))
 
@@ -79,9 +85,16 @@ class Connection:
         self.client_seq = 100000
         self.server_seq = 700000
 
-    def send(self, from_client: bool, payload: bytes = b"", flags: int | None = None) -> None:
+    def send(
+        self, from_client: bool, payload: bytes = b"", flags: int | None = None, cut: int | None = None
+    ) -> None:
+        # cut capture-truncates the frame after its first cut payload bytes:
+        # the record holds the headers and the captured prefix, the wire
+        # length the whole segment (14 + 20 + 20 header bytes before it).
         if flags is None:
             flags = 0x18 if payload else 0x10  # PSH+ACK, or ACK
+        if cut is not None:
+            assert 0 <= cut < len(payload), "cut is a prefix of the payload"
         if from_client:
             frame = tcp_frame(
                 CLIENT,
@@ -106,7 +119,7 @@ class Connection:
                 payload,
             )
             self.server_seq += len(payload)
-        self.pcap.add(frame)
+        self.pcap.add(frame, None if cut is None else 14 + 20 + 20 + cut)
 
     def open(self) -> None:
         # A SYN carries no acknowledgment number; send() cannot express that.
@@ -223,13 +236,20 @@ SCRAM_SALT = b"synthetic-salt"
 
 
 def scram_exchange_bytes(user: str, password_text: str) -> tuple[bytes, bytes, bytes, bytes]:
-    """RFC 5802's four SCRAM-SHA-256 strings for one deterministic exchange."""
-    client_first = b"n=" + user.encode() + b",r=" + SCRAM_CLIENT_NONCE
+    """RFC 5802's four SCRAM-SHA-256 strings for one deterministic exchange.
+
+    The client-first-message is the GS2 header and the client-first-message-
+    bare: ``n,,`` (no channel binding, no authorization identity) then the
+    bare attributes, as in RFC 5802's example ``C: n,,n=user,r=...``. The
+    AuthMessage signs the bare part only; ``c=biws`` is base64 of the same
+    ``n,,`` header."""
+    client_first_bare = b"n=" + user.encode() + b",r=" + SCRAM_CLIENT_NONCE
+    client_first = b"n,," + client_first_bare
     nonce = SCRAM_CLIENT_NONCE + SCRAM_SERVER_NONCE
     salt64 = base64.b64encode(SCRAM_SALT)
     server_first = b"r=" + nonce + b",s=" + salt64 + b",i=4096"
     final_without_proof = b"c=biws,r=" + nonce
-    auth_message = client_first + b"," + server_first + b"," + final_without_proof
+    auth_message = client_first_bare + b"," + server_first + b"," + final_without_proof
 
     salted = hashlib.pbkdf2_hmac("sha256", password_text.encode(), SCRAM_SALT, 4096)
     client_key = hmac.new(salted, b"Client Key", hashlib.sha256).digest()
@@ -244,9 +264,20 @@ def scram_exchange_bytes(user: str, password_text: str) -> tuple[bytes, bytes, b
     return client_first, server_first, client_final, server_final
 
 
-def md5_capture(path: Path) -> None:
-    pcap = Pcap()
-    c = Connection(pcap, 49152)
+def copy_stream() -> bytes:
+    """The backend byte stream of the COPY TO STDOUT of the 1000 synthetic
+    rows, ended by CopyDone, the COPY 1000 completion and ReadyForQuery."""
+    rows = b"".join(f"{i},synthetic\n".encode() for i in range(1, 1001))
+    stream = bytearray(copyout(1))
+    for pos in range(0, len(rows), 2500):
+        stream += copydata(rows[pos : pos + 2500])
+    stream += copydone() + command("COPY 1000") + ready()
+    return bytes(stream)
+
+
+def md5_session(c: Connection) -> None:
+    """TLS refused, an MD5 login, one SELECT and the COPY TO STDOUT query,
+    up to the query; the caller streams the answer its way and closes."""
     c.open()
     c.client(ssl_request())
     c.server(b"N")
@@ -258,14 +289,48 @@ def md5_capture(path: Path) -> None:
     c.server(command("SELECT 1") + ready())
     c.client(query("COPY metrics TO STDOUT"))
 
-    rows = b"".join(f"{i},synthetic\n".encode() for i in range(1, 1001))
-    stream = bytearray(copyout(1))
-    for pos in range(0, len(rows), 2500):
-        stream += copydata(rows[pos : pos + 2500])
-    stream += copydone() + command("COPY 1000") + ready()
+
+def md5_capture(path: Path) -> None:
+    pcap = Pcap()
+    c = Connection(pcap, 49152)
+    md5_session(c)
     # Cut the backend byte stream independently of message boundaries: the
     # plugin's TCP reassembly, not one-message-per-frame luck, is being tested.
-    c.server_stream(bytes(stream), 997)
+    c.server_stream(copy_stream(), 997)
+
+    c.client(query("CREATE ROLE synthetic_reader LOGIN"))
+    c.server(command("CREATE ROLE") + ready())
+    c.client(terminate())
+    pcap.write(path)
+
+
+def truncated_capture(path: Path) -> None:
+    """The MD5/COPY scenario, but one COPY segment is capture-truncated: of
+    its 997 payload bytes on the wire the capture keeps only the first 600.
+    The segment (stream bytes 3988 to 4985) lies entirely inside the second
+    CopyData message (stream bytes 2515 to 5020: CopyOutResponse is 10 bytes,
+    then 2505 per full CopyData), so the missing 397 bytes are dropped within
+    the message and the stream must stay aligned: every later byte is still
+    at its message offset, the COPY 1000 completion is read and the copy
+    byte count is the stream's whole 13893 payload bytes."""
+    pcap = Pcap()
+    c = Connection(pcap, 49155)
+    md5_session(c)
+    stream = copy_stream()
+    segment = 997
+    truncated, keep = 4, 600  # the truncated segment's index, its captured payload bytes
+    # The layout the docstring states: the second CopyData message spans
+    # [2515, 5020) of the stream, and the truncated segment [3988, 4985) lies
+    # entirely inside it, so the hole never crosses a message boundary.
+    cd2_start, cd2_end = 10 + 2505, 10 + 2 * 2505
+    first, end = truncated * segment, (truncated + 1) * segment
+    assert cd2_start < first and end <= cd2_end, "the truncated segment is not inside the second CopyData"
+    for index, pos in enumerate(range(0, len(stream), segment)):
+        chunk = stream[pos : pos + segment]
+        if index == truncated:
+            c.send(False, chunk, cut=keep)
+        else:
+            c.server(chunk)
 
     c.client(query("CREATE ROLE synthetic_reader LOGIN"))
     c.server(command("CREATE ROLE") + ready())
@@ -365,6 +430,7 @@ def main() -> int:
     outputs = {
         "postgresql-md5-copy.pcap": md5_capture,
         "postgresql-scram-auth.pcap": scram_capture,
+        "postgresql-truncated-copy.pcap": truncated_capture,
         "negative-controls.pcap": negative_capture,
     }
     for name, make in outputs.items():

@@ -1,0 +1,45 @@
+# Kafka wire protocol (Apache Kafka protocol guide, "The Network": a request
+# or response is a big-endian length prefix, not counting itself, then the
+# message) on any TCP port, recognized by wire content: a complete request
+# frame whose api_key and api_version are in the supported ranges (Produce
+# 0-8, Fetch 0-12, Metadata 0-8, ApiVersions 0-2; flexible versions, which
+# carry tagged fields, are out of scope) with a plausible client id. Every
+# attribute is extracted by a hook (src/kafka_example_impl.c): the session
+# state reassembles each direction because a frame may span TCP segments and
+# several may share one, and a response carries no api_key, so a pending
+# request table keyed by correlation id gives it its request context.
+schema: 1
+protocol:
+  label: "kafka_example"
+  id: 952
+  session_context: true
+  encoding: network       # big-endian integers
+sdk:
+  profile: "1.10.2"
+parents:
+  - protocol: tcp         # content on any port; attached by the hook
+attributes:
+  - name: is_client
+    type: MMT_U8_DATA         # 1: client to broker (request direction); 0: broker to client
+  - name: frame_type
+    type: MMT_STRING_DATA     # the first complete Kafka frame that ends in the segment: "request" or "response"
+  - name: frame_length
+    type: MMT_U32_DATA        # its declared length field (the message bytes, the 4-byte prefix not included)
+  - name: frame_count
+    type: MMT_U16_DATA        # complete Kafka frames that end in the segment
+  - name: api_key
+    type: MMT_U16_DATA        # the request's api_key; a response reports its matched request's
+  - name: api_name
+    type: MMT_STRING_DATA     # Produce, Fetch, Metadata or ApiVersions; absent for other api keys
+  - name: api_version
+    type: MMT_U16_DATA        # the request's api_version; a response reports its matched request's
+  - name: correlation_id
+    type: MMT_U32_DATA        # the frame's correlation id (requests and responses)
+  - name: client_id
+    type: MMT_STRING_DATA     # the request header's client id, its first 63 bytes; absent when null
+  - name: topic_count
+    type: MMT_U16_DATA        # the request's declared topic count (Produce, Fetch, Metadata); absent for a null topics array
+  - name: topics
+    type: MMT_STRING_DATA     # the request's first 3 topic names, comma-separated, its first 63 bytes
+  - name: error_code
+    type: MMT_U16_DATA        # the response's first error code as sent (65535 is -1, UNKNOWN_SERVER_ERROR); absent on requests and unmatched responses

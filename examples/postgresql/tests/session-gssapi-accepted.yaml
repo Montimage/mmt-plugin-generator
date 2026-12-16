@@ -1,0 +1,114 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/session-gssapi-accepted"
+model: "postgresql"
+summary: "TLS refused but GSSAPI encryption accepted: the rest of the stream is opaque, even bytes shaped like a query"
+source: "PostgreSQL 17 documentation section 55.2: the backend answers G when it accepts GSSAPI encryption, and the GSSAPI-encrypted stream that follows is not PostgreSQL cleartext"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "ssl_request"
+      type: "MMT_U8_DATA"
+    - name: "query_keyword"
+      type: "MMT_STRING_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "SSLRequest"
+    bytes:
+      - "00 00 00 08 04 d2 16 2f"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "53 53 4c 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 8
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "server"
+    text: "TLS refused"
+    bytes:
+      - "4e"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "53 53 4c 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "client"
+    text: "GSSENCRequest"
+    bytes:
+      - "00 00 00 08 04 d2 16 30"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_type"
+          value: "47 53 53 41 50 49 20 65 6e 63 72 79 70 74 69 6f 6e 20 72 65 71 75 65 73 74"
+        - name: "message_length"
+          value: 8
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "server"
+    text: "GSSAPI encryption accepted"
+    bytes:
+      - "47"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "47 53 53 41 50 49 20 65 6e 63 72 79 70 74 69 6f 6e 20 72 65 73 70 6f 6e 73 65"
+        - name: "message_count"
+          value: 1
+        - name: "ssl_request"
+          value: 1
+  - from: "client"
+    text: "encrypted bytes shaped like a SELECT query: not parsed"
+    bytes:
+      - "51 00 00 00 29 53 45 4c 45 43 54 20 73 65 63 72"
+      - "65 74 5f 76 61 6c 75 65 20 46 52 4f 4d 20 63 72"
+      - "65 64 65 6e 74 69 61 6c 73 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "message_count"
+          value: 0
+        - name: "ssl_request"
+          value: 1
+        - name: "query_keyword"
+          status: "absent"
+  - from: "server"
+    text: "encrypted bytes shaped like an authentication request: not parsed"
+    bytes:
+      - "52 00 00 00 0c 00 00 00 05 01 02 03 04"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_count"
+          value: 0
+        - name: "ssl_request"
+          value: 1

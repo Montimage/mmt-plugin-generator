@@ -341,7 +341,11 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   COPY data and a CREATE ROLE query split across TCP segments.
   `tests/session-scram-success.yaml` and `tests/session-scram-failure.yaml`
   cover a successful SCRAM-SHA-256 login and one ending in ErrorResponse
-  28P01.
+  28P01. `tests/session-gssapi-refused.yaml` covers a GSSENCRequest the
+  backend refuses with `N` after the SSL refusal: its one-byte answer is
+  consumed and the cleartext startup that follows still parses.
+  `tests/session-gssapi-accepted.yaml` covers the `G` answer: the rest of
+  the stream is opaque, even bytes shaped like a query.
 - **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
   deterministically writes the three committed captures in
   `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`

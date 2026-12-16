@@ -103,7 +103,8 @@ struct pg_session {
     uint8_t client_dir; /* the client's packet direction (get_session_last_packet_direction) */
     int8_t ssl_state;   /* -1 unknown, 0 no SSLRequest, 1 SSLRequest seen */
     bool ssl_pending;   /* the backend's one-byte SSL response is next */
-    bool tls;           /* the backend answered S: the rest is opaque TLS */
+    bool gss_pending;   /* the backend's one-byte GSSAPI encryption response is next */
+    bool tls;           /* the backend answered S or G: the rest is opaque (TLS or GSSAPI) */
     unsigned auth_state;
     bool auth_done;
     bool has_auth_mechanism;
@@ -697,6 +698,7 @@ static void pg_untyped_message(struct pg_session *s, struct pg_direction *d, con
     }
     if (length == 8 && code == 80877104u) {
         pg_note_message(v, "GSSAPI encryption request", length, true);
+        s->gss_pending = true;
         return;
     }
     if (pg_startup_valid(p, (unsigned)total, &used) && used == total) {
@@ -718,13 +720,27 @@ static void pg_bytes(struct pg_session *s, struct pg_direction *d, unsigned role
     if (d->bad || s->tls) {
         return;
     }
-    if (role == PG_SERVER && s->ssl_pending && n != 0) {
+    if (role == PG_SERVER && s->ssl_pending && i < n) {
         uint8_t answer = p[i++];
 
         pg_note_message(v, "SSL response", 0, false);
         s->ssl_pending = false;
         if (answer == 'S') {
             s->tls = true;
+            return;
+        }
+        if (answer != 'N') {
+            d->bad = true;
+            return;
+        }
+    }
+    if (role == PG_SERVER && s->gss_pending && i < n) {
+        uint8_t answer = p[i++];
+
+        pg_note_message(v, "GSSAPI encryption response", 0, false);
+        s->gss_pending = false;
+        if (answer == 'G') {
+            s->tls = true; /* GSSAPI-encrypted from here on: opaque, like TLS */
             return;
         }
         if (answer != 'N') {
@@ -1353,7 +1369,8 @@ int postgresql_example_hook_extract_message_length(const ipacket_t *packet, mmt_
                                                    attribute_t *extracted_data)
 {
     PG_VIEW;
-    if (!v->has_message || strcmp(v->message_type, "SSL response") == 0) {
+    if (!v->has_message || strcmp(v->message_type, "SSL response") == 0
+        || strcmp(v->message_type, "GSSAPI encryption response") == 0) {
         return 0;
     }
     return pg_u32(extracted_data, v->message_length);

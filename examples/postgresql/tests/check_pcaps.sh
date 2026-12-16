@@ -23,7 +23,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 python3 "$PROJECT/tests/make_pcaps.py" "$WORK/pcaps" >/dev/null
 for cap in postgresql-md5-copy.pcap postgresql-scram-auth.pcap postgresql-truncated-copy.pcap \
-    negative-controls.pcap; do
+    postgresql-holed-messages.pcap negative-controls.pcap; do
     cmp "$WORK/pcaps/$cap" "$PROJECT/tests/pcaps/$cap" \
         || fail "tests/pcaps/$cap is not what tests/make_pcaps.py generates"
 done

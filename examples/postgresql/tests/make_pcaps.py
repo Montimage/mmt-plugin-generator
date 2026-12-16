@@ -338,6 +338,36 @@ def truncated_capture(path: Path) -> None:
     pcap.write(path)
 
 
+def holed_messages_capture(path: Path) -> None:
+    """Two capture holes inside non-CopyData messages (#192). One frame is
+    capture-truncated inside a simple query's leading keyword: the wire
+    keyword is SELECT but the capture keeps only SEL of it, so no byte that
+    ends the keyword is captured. Another is capture-truncated inside a
+    CommandComplete's row digits: the wire tag is COPY 1000 but the capture
+    keeps only COPY 10 of it, so neither the rest of the digits nor the
+    tag's NUL terminator is captured. Neither message's body-derived strings
+    are proven complete, so nothing may be reported for them — never the
+    shorter prefix. Both holes lie inside their message, so the stream stays
+    aligned and the complete query and completions after them are still read.
+    """
+    pcap = Pcap()
+    c = Connection(pcap, 49156)
+    c.open()
+    c.client(startup("appuser", "appdb"))
+    c.server(auth(0) + ready())
+    wire_query = query("SELECT secret_value FROM credentials")
+    assert wire_query[5:8] == b"SEL" and wire_query[8:11] == b"ECT"
+    c.send(True, wire_query, cut=5 + 3)  # the typed header, then "SEL" of the body
+    c.client(query("INSERT INTO metrics VALUES (1)"))
+    c.server(command("INSERT 0 1") + ready())
+    wire_command = command("COPY 1000")
+    assert wire_command[5:12] == b"COPY 10" and wire_command[12:] == b"00\0"
+    c.send(False, wire_command, cut=5 + 7)  # the typed header, then "COPY 10" of the body
+    c.server(command("UPDATE 5") + ready())
+    c.client(terminate())
+    pcap.write(path)
+
+
 def scram_exchange(c: Connection, user: str, succeed: bool) -> None:
     c.open()
     c.client(ssl_request())
@@ -431,6 +461,7 @@ def main() -> int:
         "postgresql-md5-copy.pcap": md5_capture,
         "postgresql-scram-auth.pcap": scram_capture,
         "postgresql-truncated-copy.pcap": truncated_capture,
+        "postgresql-holed-messages.pcap": holed_messages_capture,
         "negative-controls.pcap": negative_capture,
     }
     for name, make in outputs.items():

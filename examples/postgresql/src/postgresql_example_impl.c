@@ -24,7 +24,12 @@
  * positions count as wire bytes, since the message type they belong to is
  * certain), anywhere else the direction is lost rather than parsed at a
  * wrong offset. A message incomplete that way is parsed only up to its
- * contiguous captured prefix, as it already is past the buffer cap.
+ * contiguous captured prefix, as it already is past the buffer cap. What a
+ * body-derived string attribute reports must be provably complete within
+ * those contiguous bytes: a CommandComplete tag and its row count only with
+ * the tag's NUL terminator, a query keyword only with the byte that ends it
+ * — a prefix cut short inside either is reported as nothing, never as a
+ * shorter value.
  *
  * Privacy: a simple query's text is read only far enough to classify its
  * leading SQL keyword. For CREATE, ALTER and DROP an object keyword from a
@@ -601,16 +606,22 @@ static bool pg_object_keyword(const char *word)
 }
 
 /* Only the keyword is copied. The second token is appended only when it is
- * one of the fixed object keywords, never an identifier. */
+ * one of the fixed object keywords, never an identifier. A token is
+ * reported only when the byte that ends it is within the contiguous bytes
+ * (whitespace, the terminating NUL or another non-token byte): without it
+ * the capture or the PG_BUF cap may have cut the keyword short, so the
+ * token is not proven — the scan reaching the end of the contiguous bytes
+ * is not a delimiter. A proven first keyword is still reported when the
+ * object keyword after it is not proven. */
 static void pg_query_keyword(const uint8_t *p, unsigned n, char *out, size_t size)
 {
-    unsigned pos = 0;
+    unsigned pos = 0, end;
     char first[32], second[32];
 
     out[0] = '\0';
     pg_skip_sql_space(p, n, &pos);
     pos = pg_sql_token(p, n, pos, first, sizeof(first));
-    if (first[0] == '\0') {
+    if (first[0] == '\0' || pos == n) {
         return;
     }
     pg_copy_text(out, size, (const uint8_t *)first, strlen(first));
@@ -618,13 +629,18 @@ static void pg_query_keyword(const uint8_t *p, unsigned n, char *out, size_t siz
         return;
     }
     pg_skip_sql_space(p, n, &pos);
-    pos = pg_sql_token(p, n, pos, second, sizeof(second));
-    if (pg_object_keyword(second) && strlen(first) + 1 + strlen(second) < size) {
+    end = pg_sql_token(p, n, pos, second, sizeof(second));
+    if (end < n && pg_object_keyword(second) && strlen(first) + 1 + strlen(second) < size) {
         strcat(out, " ");
         strcat(out, second);
     }
 }
 
+/* A CommandComplete tag is one NUL-terminated string. It is reported only
+ * when its NUL terminator is within the contiguous bytes: without it the
+ * capture or the PG_BUF cap may have cut the tag short — the row count's
+ * digits are the tag's end, so a tag without its terminator proves neither
+ * itself nor its row count. */
 static void pg_command_tag(const uint8_t *p, unsigned n, struct pg_view *v)
 {
     unsigned len = 0, end, start;
@@ -634,7 +650,7 @@ static void pg_command_tag(const uint8_t *p, unsigned n, struct pg_view *v)
     while (len < n && p[len] != 0) {
         len++;
     }
-    if (len == 0) {
+    if (len == 0 || len == n) {
         return;
     }
     pg_copy_text(v->command_tag, sizeof(v->command_tag), p, len);

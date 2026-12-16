@@ -19,6 +19,7 @@ NAMES = (
     "postgresql-md5-copy.pcap",
     "postgresql-scram-auth.pcap",
     "postgresql-truncated-copy.pcap",
+    "postgresql-holed-messages.pcap",
     "negative-controls.pcap",
 )
 
@@ -85,3 +86,30 @@ def test_the_truncated_capture_has_one_capture_truncated_frame() -> None:
     _frame, incl, orig = cut
     assert orig - incl == 397  # the hole the generator documents, in payload bytes
     assert b"COPY 1000\0" in data  # the stream carries the completion past the hole
+
+
+def test_the_holed_messages_capture_cuts_a_keyword_and_a_tag() -> None:
+    """Exactly two records of the holed-messages capture are cut (#192): the
+    first inside the simple query's leading keyword, the second inside the
+    CommandComplete's row digits. The capture bytes never carry the whole
+    wire keyword or the whole wire tag — without that the regression test
+    would pass vacuously — but they carry the captured prefixes and the
+    complete messages past the holes."""
+    data = (PROJECT / "tests" / "pcaps" / "postgresql-holed-messages.pcap").read_bytes()
+    pos = 24  # the classic pcap header
+    holes = []
+    while pos < len(data):
+        _sec, _usec, incl, orig = struct.unpack("<IIII", data[pos : pos + 16])
+        if incl != orig:
+            holes.append(orig - incl)
+        pos += 16 + incl
+    assert pos == len(data)
+    # The query frame keeps the header and "SEL" of its 42 wire payload
+    # bytes (hole 34), the completion frame the header and "COPY 10" of its
+    # 15 (hole 3): the holes the generator documents, in payload bytes.
+    assert holes == [34, 3]
+    assert b"SEL" in data and b"COPY 10" in data  # the captured prefixes
+    assert b"SELECT" not in data  # the wire keyword's bytes are never all captured
+    assert b"COPY 1000" not in data  # nor the wire tag's digits
+    assert b"INSERT INTO metrics VALUES (1)\0" in data  # the complete query past the hole
+    assert b"UPDATE 5\0" in data  # the complete completion past the hole

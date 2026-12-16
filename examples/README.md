@@ -321,9 +321,15 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   wrong offset: bytes missing inside the current message are dropped
   within it, so the stream stays aligned and their CopyData positions
   count as wire bytes; bytes missing anywhere else lose the direction.
-  Authentication state also interprets a frontend `p` message as a
-  password, SASLInitialResponse or SASLResponse, as the protocol makes
-  that type byte contextual.
+  A message incomplete that way is parsed only up to its contiguous
+  captured prefix (as it already is past the 16384-byte buffer), and a
+  body-derived string is reported only when it is provably complete
+  within those bytes: a CommandComplete tag and its row count only with
+  the tag's NUL terminator, a query keyword only with the byte that ends
+  it — a prefix cut short inside either is reported as nothing, never
+  as a shorter value. Authentication state also interprets a frontend
+  `p` message as a password, SASLInitialResponse or SASLResponse, as the
+  protocol makes that type byte contextual.
 - **Attributes and privacy.** `ssl_request` is a session fact: once the
   negotiation is known it is reported on later packets too (1 after an
   SSLRequest, 0 after a cleartext startup without one). `auth_type` is
@@ -376,7 +382,7 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   AuthenticationSASLFinal that is not AuthenticationOk: the ErrorResponse
   28P01 after it is the authentication's failure.
 - **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
-  deterministically writes the four committed captures in
+  deterministically writes the five committed captures in
   `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`
   first checks that regeneration is byte-for-byte stable, builds the
   plugin against `MMT_BASE`, and runs
@@ -399,7 +405,17 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   `tests/unit/examples/test_sdk.py`'s
   `test_postgresql_copy_reassembly_survives_a_capture_truncated_segment`
   checks (tshark is no reference there: its own reassembly breaks on the
-  same hole). `negative-controls.pcap` adds a two-packet positive
+  same hole). `postgresql-holed-messages.pcap` puts two capture holes
+  inside non-CopyData messages: one frame is capture-truncated inside a
+  simple query's leading keyword (the wire keyword is SELECT, the
+  capture keeps only SEL of it), one inside a CommandComplete's row
+  digits (the wire tag is COPY 1000, the capture keeps only COPY 10 of
+  it, neither the rest of the digits nor the NUL). Neither message's
+  body-derived strings may be reported — never the shorter prefix —
+  while the complete messages past the holes are still read, which
+  `tests/unit/examples/test_sdk.py`'s
+  `test_postgresql_holed_messages_report_no_unproven_strings` checks.
+  `negative-controls.pcap` adds a two-packet positive
   control around representative HTTP, SSH, TLS, Modbus and MQTT streams
   and a binary stream whose only payload is exactly empty-CopyData-shaped
   bytes: both positive packets classified and no negative packet became

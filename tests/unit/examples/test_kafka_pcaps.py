@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 
 REPO = Path(__file__).resolve().parents[3]
 PROJECT = REPO / "examples" / "kafka"
@@ -22,7 +23,7 @@ NAMES = (
 )
 
 
-def _module():
+def _module() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
         "make_pcaps", PROJECT / "tests" / "make_pcaps.py"
     )
@@ -54,12 +55,10 @@ def test_the_main_capture_carries_the_requests_and_the_split() -> None:
         assert client_id in data
     for topic in (b"metrics", b"events", b"logs"):
         assert topic in data
-    # The Produce request's client id is cut in two on the wire: neither
-    # segment carries it whole after the frame's first bytes... the whole
-    # id still appears once (the Metadata request carries none of it; the
-    # fetch carries synthetic-consumer), so check the split point instead:
-    # the cut leaves "synthetic-producer" spanning the two segments, and
-    # each half is shorter than the id.
+    # The Produce request is cut in two on the wire just inside the
+    # request body, after the request header and the null transactional
+    # id: the client id stays whole in the first segment, so check the
+    # split point instead -- each half of the request appears on its own.
     module = _module()
     produce = module.produce_request(
         7, 2, "synthetic-producer", ["metrics", "events"], module.record_batch()

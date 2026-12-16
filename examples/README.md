@@ -355,6 +355,9 @@ depends on the stream, which no `plugin.yaml` expression can read. The id
   `tests/session-midstream-execute.yaml` covers a midstream session whose
   first claimed packet is a valid frontend Execute: it must not be
   direction-inverted into a backend ErrorResponse.
+  `tests/session-midstream-command-complete.yaml` covers the converse: a
+  backend CommandComplete of START TRANSACTION must not be read as a
+  frontend Close merely because the type letter and C-string shape overlap.
 - **Synthetic captures and tshark.** `tests/make_pcaps.py` (stdlib only)
   deterministically writes the three committed captures in
   `tests/pcaps/`; no recorded traffic is used. `tests/check_pcaps.sh`

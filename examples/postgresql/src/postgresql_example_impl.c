@@ -1214,10 +1214,13 @@ static void pg_free(struct pg_session *s)
 static bool pg_command_complete_shape(const uint8_t *body, unsigned n)
 {
     static const char *const commands[] = {
-        "SELECT", "INSERT", "UPDATE", "DELETE", "COPY", "MOVE", "FETCH", "CREATE",
-        "ALTER", "DROP", "BEGIN", "COMMIT", "ROLLBACK", "GRANT", "REVOKE", "TRUNCATE",
-        "VACUUM", "ANALYZE", "SET", "RESET", "SHOW", "CALL", "DO", "EXPLAIN",
-        "PREPARE", "EXECUTE", "DEALLOCATE", "DECLARE"
+        "ALTER", "ANALYZE", "BEGIN", "CALL", "CHECKPOINT", "CLOSE", "CLUSTER", "COMMENT",
+        "COMMIT", "COPY", "CREATE", "DEALLOCATE", "DECLARE", "DELETE", "DISCARD", "DO",
+        "DROP", "EXECUTE", "EXPLAIN", "FETCH", "GRANT", "IMPORT", "INSERT", "LISTEN",
+        "LOAD", "LOCK", "LOGIN", "MERGE", "MOVE", "NOTIFY", "PREPARE", "REASSIGN",
+        "REFRESH", "REINDEX", "RELEASE", "RESET", "REVOKE", "ROLLBACK", "SAVEPOINT",
+        "SECURITY", "SELECT", "SET", "SHOW", "START", "TRUNCATE", "UNLISTEN", "UPDATE",
+        "VACUUM"
     };
     char word[16];
     unsigned i, len = 0;

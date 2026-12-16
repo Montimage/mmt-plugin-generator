@@ -1,0 +1,45 @@
+# Session test of the postgresql_example plugin, issue #192.
+# Values from PostgreSQL 17 documentation, chapter 55 (Frontend/Backend Protocol).
+schema: 1
+id: "postgresql/session-midstream-command-complete"
+model: "postgresql"
+summary: "A midstream session whose first claimed packet is backend CommandComplete START TRANSACTION: the complete command-tag list, not the type letter's Close shape, decides the direction"
+source: "PostgreSQL 17 documentation sections 55.1 and 55.2: the message layout and CommandComplete; PostgreSQL 17 src/include/tcop/cmdtaglist.h: START TRANSACTION is a command tag"
+session:
+  through: "tcp:dport=55432,sport=49152"
+  protocol: "POSTGRESQL_EXAMPLE"
+  proto_id: 951
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "message_type"
+      type: "MMT_STRING_DATA"
+    - name: "message_length"
+      type: "MMT_U32_DATA"
+    - name: "message_count"
+      type: "MMT_U16_DATA"
+    - name: "command_tag"
+      type: "MMT_STRING_DATA"
+    - name: "command_rows"
+      type: "MMT_U64_DATA"
+packets:
+  - open: true
+  - from: "server"
+    text: "CommandComplete START TRANSACTION and ReadyForQuery in one segment: the first packet the capture keeps"
+    bytes:
+      - "43 00 00 00 16 53 54 41 52 54 20 54 52 41 4e"
+      - "53 41 43 54 49 4f 4e 00 5a 00 00 00 05 49"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "message_type"
+          value: "43 6f 6d 6d 61 6e 64 20 63 6f 6d 70 6c 65 74 65"
+        - name: "message_length"
+          value: 22
+        - name: "message_count"
+          value: 2
+        - name: "command_tag"
+          value: "53 54 41 52 54 20 54 52 41 4e 53 41 43 54 49 4f 4e"
+        - name: "command_rows"
+          status: "absent"

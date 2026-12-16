@@ -736,18 +736,11 @@ static void pg_bytes(struct pg_session *s, struct pg_direction *d, unsigned role
         unsigned k;
 
         if (d->untyped) {
-            if (d->got < d->total) {
-                k = n - i;
-                if (k > d->total - d->got) {
-                    k = (unsigned)(d->total - d->got);
-                }
-                if (d->got < PG_BUF) {
-                    unsigned room = (unsigned)(PG_BUF - d->got);
-                    memcpy(d->msg + d->got, p + i, k < room ? k : room);
-                }
-                d->got += k;
-                i += k;
-            } else {
+            /* The 8-byte head is its own state: got stays 0 until it is
+             * complete, so a segment boundary anywhere in it (even after the
+             * length is read at the fourth byte, when total is already set)
+             * resumes here instead of being taken for body bytes. */
+            if (d->got == 0) {
                 while (i < n && d->head_len < 8) {
                     d->head[d->head_len++] = p[i++];
                     if (d->head_len == 4) {
@@ -762,14 +755,24 @@ static void pg_bytes(struct pg_session *s, struct pg_direction *d, unsigned role
                 if (d->bad) {
                     break;
                 }
-                if (d->head_len == 8) {
-                    memcpy(d->msg, d->head, 8);
-                    d->got = 8;
-                    d->head_len = 0;
-                }
-                if (d->got < d->total) {
+                if (d->head_len < 8) {
                     continue;
                 }
+                memcpy(d->msg, d->head, 8);
+                d->got = 8;
+                d->head_len = 0;
+            }
+            if (d->got < d->total) {
+                k = n - i;
+                if (k > d->total - d->got) {
+                    k = (unsigned)(d->total - d->got);
+                }
+                if (d->got < PG_BUF) {
+                    unsigned room = (unsigned)(PG_BUF - d->got);
+                    memcpy(d->msg + d->got, p + i, k < room ? k : room);
+                }
+                d->got += k;
+                i += k;
             }
             if (d->total != 0 && d->got == d->total) {
                 pg_untyped_message(s, d, d->msg, d->total, v);

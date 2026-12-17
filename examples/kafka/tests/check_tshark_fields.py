@@ -40,6 +40,7 @@ on PATH or rejects the capture.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import shutil
 import subprocess
@@ -94,10 +95,8 @@ def tshark_kafka(capture: Path, port: int) -> dict[int, dict[str, list[str]]]:
 def key_values(cell: str) -> list[int]:
     keys: list[int] = []
     for value in occurrences(cell):
-        try:
+        with contextlib.suppress(ValueError):
             keys.append(int(value, 0))
-        except ValueError:
-            pass
     return keys
 
 
@@ -142,11 +141,7 @@ def malformed_frames(capture: Path, port: int, supported_keys: set[int] | None) 
         if not cells or not cells[0].strip():
             continue
         keys = key_values(cells[1] if len(cells) > 1 else "")
-        if (
-            supported_keys is not None
-            and keys
-            and all(key not in supported_keys for key in keys)
-        ):
+        if supported_keys is not None and keys and all(key not in supported_keys for key in keys):
             continue  # visibly only unsupported-api traffic: outside scope
         frames.append(cells[0].strip())
     return frames
@@ -222,9 +217,7 @@ def main() -> int:
         for row in (json.loads(line) for line in dump.read_text("utf-8").splitlines())
     }
     decoded = tshark_kafka(args.capture, args.port)
-    reference = {
-        frame: row for frame, row in decoded.items() if in_scope(row, supported_keys)
-    }
+    reference = {frame: row for frame, row in decoded.items() if in_scope(row, supported_keys)}
     skipped = len(decoded) - len(reference)
 
     problems = [

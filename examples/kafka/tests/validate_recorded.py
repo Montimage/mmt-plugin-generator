@@ -62,8 +62,9 @@ def main() -> int:
         missing = REQUIRED_KEYS - keys
         if missing:
             problems.append(f"{name}: api keys missing: {sorted(missing)}")
-        errors = tshark(capture, ["-Y", f"kafka.error=={REQUIRED_ERROR}", "-T", "fields",
-                                  "-e", "frame.number"]).split()
+        errors = tshark(
+            capture, ["-Y", f"kafka.error=={REQUIRED_ERROR}", "-T", "fields", "-e", "frame.number"]
+        ).split()
         if not errors:
             problems.append(f"{name}: no frame carries error code {REQUIRED_ERROR}")
         malformed = tshark(

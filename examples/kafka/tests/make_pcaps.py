@@ -359,11 +359,22 @@ def api_versions_request_v4(correlation: int, client_id: str) -> bytes:
 def api_versions_response_v4(correlation: int) -> bytes:
     # Header v0 even for v4 (KIP-511). Body: error_code, [api_keys],
     # throttle_time_ms, then the tagged buffer.
-    keys = [(k, lo, hi) for k, lo, hi in (
-        (0, 0, 11), (1, 0, 17), (3, 0, 12), (8, 0, 9), (9, 0, 9),
-        (10, 0, 6), (11, 0, 9), (12, 0, 4), (13, 0, 5), (14, 0, 5),
-        (18, 0, 4),
-    )]
+    keys = [
+        (k, lo, hi)
+        for k, lo, hi in (
+            (0, 0, 11),
+            (1, 0, 17),
+            (3, 0, 12),
+            (8, 0, 9),
+            (9, 0, 9),
+            (10, 0, 6),
+            (11, 0, 9),
+            (12, 0, 4),
+            (13, 0, 5),
+            (14, 0, 5),
+            (18, 0, 4),
+        )
+    ]
     entries = carray([struct.pack("!hhh", k, lo, hi) + TAG for k, lo, hi in keys])
     return response(correlation, struct.pack("!h", 0) + entries + struct.pack("!i", 0) + TAG)
 
@@ -492,9 +503,7 @@ def offset_fetch_request_v9(correlation: int, client_id: str, group: str, topic:
     return flex_request(9, 9, correlation, client_id, body)
 
 
-def offset_fetch_response_v9(
-    correlation: int, group: str, topic: str, error: int = 0
-) -> bytes:
+def offset_fetch_response_v9(correlation: int, group: str, topic: str, error: int = 0) -> bytes:
     partition = (
         struct.pack("!iqi", 0, 42, 0) + cstring_or_null(None) + struct.pack("!h", error) + TAG
     )

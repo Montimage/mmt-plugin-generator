@@ -1351,7 +1351,11 @@ static bool kf_response_error(uint16_t api_key, uint16_t api_version, const uint
             return false;
         }
         {
-            int found = kf_offset_fetch_topics_error(&c, api_version, false, code);
+            /* Leniency only: a null topics array is read as no topics, so
+               the group error that follows can still be reached. The
+               response schema declares the array non-nullable; this only
+               keeps best-effort extraction going on off-schema bytes. */
+            int found = kf_offset_fetch_topics_error(&c, api_version, true, code);
 
             if (found != 0) {
                 return found == 1;

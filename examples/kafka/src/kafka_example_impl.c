@@ -545,7 +545,7 @@ static bool kf_req_produce(struct kf_cur *c, uint16_t v, struct kf_topics *t)
         return false;
     }
     nt = kf_arr(c, false, &nul);
-    if (nt < 1 || c->fail) { /* Produce needs at least one topic */
+    if (nt < 0 || c->fail) { /* the schema's TopicData array has no minimum length */
         c->fail = true;
         return false;
     }
@@ -607,7 +607,7 @@ static bool kf_req_fetch(struct kf_cur *c, uint16_t v, struct kf_topics *t)
         return false;
     }
     nt = kf_arr(c, false, &nul);
-    if (nt < 1 || c->fail) { /* Fetch needs at least one topic */
+    if (nt < 0 || c->fail) { /* the schema's Topics array has no minimum length */
         c->fail = true;
         return false;
     }

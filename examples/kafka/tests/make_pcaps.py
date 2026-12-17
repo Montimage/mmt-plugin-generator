@@ -687,8 +687,9 @@ def negative_capture(path: Path) -> None:
 
     # Not Kafka: a flexible-version request truncated inside its compact
     # body (a FetchRequest v17 cut before its rack_id and the root tagged
-    # buffer), and one with a malformed compact count (an unterminated
-    # varint where the topics array starts). Strict parsing rejects both.
+    # buffer), one with a malformed compact count (an unterminated varint
+    # where the topics array starts), and one whose declared frame body
+    # carries a trailing byte. Strict parsing rejects all three.
     truncated = Connection(pcap, 49208, 9092)
     truncated.open()
     good = fetch_request_v17(7, "synthetic-client", 0x0102)
@@ -700,6 +701,16 @@ def negative_capture(path: Path) -> None:
     body += b"\xff\xff\xff\xff\xff\x0f"  # an unterminated varint as the topics count
     bad = flex_request(1, 17, 8, "synthetic-client", body)
     malformed.client(bad)
+
+    # Not Kafka: an otherwise valid flexible FetchRequest v17 whose
+    # declared frame body carries one trailing byte (the int32 length is
+    # bumped by one and one extra byte follows). Strict parsing requires
+    # the frame to end exactly where the message does, so it rejects it.
+    trailing = Connection(pcap, 49210, 9092)
+    trailing.open()
+    good = fetch_request_v17(9, "synthetic-client", 0x0102)
+    stretched = struct.pack("!i", struct.unpack("!i", good[:4])[0] + 1) + good[4:] + b"\x00"
+    trailing.client(stretched)
 
     # A small positive Kafka control on the evaluation port: a Metadata
     # exchange. Every negative-control frame is outside its scope, so a false

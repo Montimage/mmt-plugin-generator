@@ -145,6 +145,13 @@ def test_the_negative_capture_carries_malformed_flexible_controls() -> None:
     body += b"\xff\xff\xff\xff\xff\x0f"
     malformed = module.flex_request(1, 17, 8, "synthetic-client", body)
     assert malformed in data
+    # The trailing-byte control: the same FetchRequest v17 with its
+    # declared frame length bumped by one and one extra byte appended —
+    # the exact wire bytes are present so the control is real.
+    good = module.fetch_request_v17(9, "synthetic-client", 0x0102)
+    stretched = struct.pack("!i", struct.unpack("!i", good[:4])[0] + 1) + good[4:] + b"\x00"
+    assert stretched in data
+    assert good[4:] in stretched  # the body is byte-for-byte the valid request's
 
 
 def test_the_recorded_lab_capture_matches_its_manifest() -> None:

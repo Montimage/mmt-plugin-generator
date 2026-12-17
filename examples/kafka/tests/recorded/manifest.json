@@ -1,0 +1,12 @@
+{
+  "provenance": "recorded from a lab Apache Kafka broker and console clients in containers; see tests/record_pcaps.sh",
+  "kafka_image": "apache/kafka:3.9.1",
+  "netshoot_image": "nicolaka/netshoot@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a",
+  "tshark_version": "TShark (Wireshark) 4.6.9 (Git commit 2d548b197c75).",
+  "captures": {
+    "kafka-lab.pcap": {
+      "sha256": "35e2f102edd112c13fcf6901e950ee863cd6c0f2f1991812deb5eafb48055659",
+      "covers": "ApiVersions, Metadata (incl. UNKNOWN_TOPIC_OR_PARTITION error 3), Produce, FindCoordinator, JoinGroup, SyncGroup, OffsetFetch, Fetch, OffsetCommit, Heartbeat, LeaveGroup exchanges of a console producer and a consumer group"
+    }
+  }
+}

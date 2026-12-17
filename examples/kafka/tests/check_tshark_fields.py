@@ -20,6 +20,11 @@ so each is compared with tshark's first occurrence; topic names are
 multi-valued, so the whole occurrence list is compared (the plugin keeps
 at most three names).
 
+``--tolerate ATTR=FRAMES`` records a documented tshark gap: on the listed
+comma-separated frame numbers the attribute is not compared (tshark 4.6.9
+does not correlate a Produce v11 response with its request, so it has no
+api_key or error for it).
+
 Exit codes: 0 the fields agree, 1 a difference, 2 usage, 3 tshark is not
 on PATH or rejects the capture.
 """
@@ -107,7 +112,22 @@ def main() -> int:
     parser.add_argument("capture", type=Path)
     parser.add_argument("eval_dir", type=Path)
     parser.add_argument("--port", type=int, default=29092)
+    parser.add_argument(
+        "--tolerate",
+        action="append",
+        default=[],
+        metavar="ATTR=FRAMES",
+        help="do not compare ATTR on the comma-separated frame numbers "
+        "(a documented tshark gap, e.g. api_key=15)",
+    )
     args = parser.parse_args()
+    tolerated: dict[str, set[int]] = {}
+    for item in args.tolerate:
+        attr, _, frames = item.partition("=")
+        if not attr or not frames:
+            print(f"check_tshark_fields: bad --tolerate {item!r}", file=sys.stderr)
+            return 2
+        tolerated.setdefault(attr, set()).update(int(f) for f in frames.split(","))
 
     if shutil.which("tshark") is None:
         print("check_tshark_fields: tshark is not on PATH", file=sys.stderr)
@@ -130,6 +150,11 @@ def main() -> int:
         if attrs is None:
             problems.append(f"frame {frame}: tshark decodes Kafka, the plugin reported nothing")
             continue
+        attrs = dict(attrs)
+        for attr, frames in tolerated.items():
+            if frame in frames:
+                attrs.pop(attr, None)
+                trow[attr] = []
         kind = attrs.get("frame_type")
         compare(problems, frame, "api_key", attrs.get("api_key"), first(trow, "api_key"))
         compare(

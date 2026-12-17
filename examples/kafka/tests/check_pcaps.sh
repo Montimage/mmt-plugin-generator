@@ -24,8 +24,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 python3 "$PROJECT/tests/make_pcaps.py" "$WORK/pcaps" >/dev/null
-for cap in kafka-produce-fetch-metadata.pcap kafka-error-response.pcap \
-    negative-controls.pcap; do
+for cap in kafka-produce-fetch-metadata.pcap kafka-consumer-group.pcap \
+    kafka-error-response.pcap negative-controls.pcap; do
     cmp "$WORK/pcaps/$cap" "$PROJECT/tests/pcaps/$cap" \
         || fail "tests/pcaps/$cap is not what tests/make_pcaps.py generates"
 done
@@ -62,12 +62,30 @@ python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
     --synthetic >/dev/null || fail "error-response capture evaluation"
 echo "PASS: error-response capture agrees with tshark"
 
+python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
+    --label kafka_example --parent tcp:dport=29092 \
+    --capture "$PROJECT/tests/pcaps/kafka-consumer-group.pcap" --out "$WORK/eval-group" \
+    --decode-as tcp.port==29092,kafka \
+    --field api_key=kafka.api_key \
+    --field api_version=kafka.api_version \
+    --field correlation_id=kafka.correlation_id \
+    --field client_id=kafka.client_id \
+    --field frame_length=kafka.len \
+    --field error_code=kafka.error \
+    --accept 'error_code=tshark 4.6.9 does not correlate the Produce v11 response (frame 15)' \
+    --synthetic >/dev/null || fail "consumer-group capture evaluation (see $WORK/eval-group when retained for debugging)"
+echo "PASS: flexible consumer-group capture agrees with tshark"
+
 python3 "$PROJECT/tests/check_tshark_fields.py" \
     "$PROJECT/tests/pcaps/kafka-produce-fetch-metadata.pcap" "$WORK/eval-kafka" \
     || fail "Produce/Fetch/Metadata field-by-field check"
 python3 "$PROJECT/tests/check_tshark_fields.py" \
     "$PROJECT/tests/pcaps/kafka-error-response.pcap" "$WORK/eval-error" \
     || fail "error-response field-by-field check"
+python3 "$PROJECT/tests/check_tshark_fields.py" \
+    "$PROJECT/tests/pcaps/kafka-consumer-group.pcap" "$WORK/eval-group" \
+    --tolerate api_key=15 --tolerate error_code=15 \
+    || fail "consumer-group field-by-field check"
 echo "PASS: no malformed Kafka frame; request and response fields match tshark"
 
 python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
@@ -77,3 +95,23 @@ python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
     --decode-as tcp.port==29092,kafka \
     --synthetic >/dev/null || fail "negative-control evaluation"
 echo "PASS: no HTTP, SSH, TLS, Modbus, MQTT or Kafka-shaped packet is classified as Kafka"
+
+# The recorded lab capture: hash/provenance validation, the required api
+# keys and error 3 per tshark, then the plugin's fields against tshark
+# (responses of the unsupported InitProducerId and ListOffsets report no
+# error code — no layout is defined for them).
+python3 "$PROJECT/tests/validate_recorded.py" "$PROJECT/tests/recorded" \
+    || fail "recorded-capture manifest and content validation"
+python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
+    --label kafka_example --parent tcp:dport=9092 \
+    --capture "$PROJECT/tests/recorded/kafka-lab.pcap" --out "$WORK/eval-recorded" \
+    --decode-as tcp.port==9092,kafka \
+    --field api_key=kafka.api_key \
+    --field api_version=kafka.api_version \
+    --field correlation_id=kafka.correlation_id \
+    --field client_id=kafka.client_id \
+    --field frame_length=kafka.len \
+    --field error_code=kafka.error \
+    --accept 'error_code=responses to unsupported api keys (InitProducerId, ListOffsets) report no error code' \
+    >/dev/null || fail "recorded-capture evaluation (see $WORK/eval-recorded when retained for debugging)"
+echo "PASS: the recorded lab capture agrees with tshark"

@@ -1,0 +1,663 @@
+# Session test of the kafka_example plugin, issue #201.
+# Values from the Apache Kafka protocol guide (request header v2, response
+# header v1 — ApiVersions keeps header v0 — compact encodings, tagged
+# buffers): a flexible consumer-group session. The frame bytes are the
+# ones make_pcaps.py writes into kafka-consumer-group.pcap.
+schema: 1
+id: "kafka/session-consumer-group"
+model: "kafka"
+summary: "Flexible versions on TCP port 29092: ApiVersions v4, FindCoordinator v3 (kept for the pre-array shape), JoinGroup v9, SyncGroup v5, OffsetFetch v9, Produce v11, Fetch v17, OffsetCommit v9, Heartbeat v4, a Metadata v12 error and LeaveGroup v5"
+source: "Apache Kafka protocol guide: KIP-482 flexible versions (compact strings/arrays, tagged buffers) and KIP-511 (the ApiVersions response keeps header v0)"
+session:
+  through: "tcp:dport=29092,sport=49154"
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "ApiVersionsRequest v4 (flexible): client_software_name and version"
+    bytes:
+      - "00 00 00 2d 00 12 00 04 00 00 00 14 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0e 73 79 6e"
+      - "74 68 65 74 69 63 2d 63 6c 69 06 31 2e 30 2e 30"
+      - "00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 45
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 18
+        - name: "api_name"
+          value: "41 70 69 56 65 72 73 69 6f 6e 73"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 20
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+  - from: "server"
+    text: "ApiVersionsResponse v4: header v0 (no tag buffer), error 0"
+    bytes:
+      - "00 00 00 59 00 00 00 14 00 00 0c 00 00 00 00 00"
+      - "0b 00 00 01 00 00 00 11 00 00 03 00 00 00 0c 00"
+      - "00 08 00 00 00 09 00 00 09 00 00 00 09 00 00 0a"
+      - "00 00 00 06 00 00 0b 00 00 00 09 00 00 0c 00 00"
+      - "00 04 00 00 0d 00 00 00 05 00 00 0e 00 00 00 05"
+      - "00 00 12 00 00 00 04 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 89
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 18
+        - name: "api_name"
+          value: "41 70 69 56 65 72 73 69 6f 6e 73"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 20
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "FindCoordinatorRequest v3 (flexible): key lab-group, key_type 0"
+    bytes:
+      - "00 00 00 24 00 0a 00 03 00 00 00 15 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0a 6c 61 62"
+      - "2d 67 72 6f 75 70 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 36
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 10
+        - name: "api_name"
+          value: "46 69 6e 64 43 6f 6f 72 64 69 6e 61 74 6f 72"
+        - name: "api_version"
+          value: 3
+        - name: "correlation_id"
+          value: 21
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+  - from: "server"
+    text: "FindCoordinatorResponse v3: header v1 tag buffer, error 0"
+    bytes:
+      - "00 00 00 21 00 00 00 15 00 00 00 00 00 00 00 00"
+      - "00 00 00 01 0c 62 72 6f 6b 65 72 31 2e 6c 61 62"
+      - "00 00 71 a4 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 33
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 10
+        - name: "api_name"
+          value: "46 69 6e 64 43 6f 6f 72 64 69 6e 61 74 6f 72"
+        - name: "api_version"
+          value: 3
+        - name: "correlation_id"
+          value: 21
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "JoinGroupRequest v9: group lab-group, member, protocol consumer/range"
+    bytes:
+      - "00 00 00 52 00 0b 00 09 00 00 00 16 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0a 6c 61 62"
+      - "2d 67 72 6f 75 70 00 00 75 30 00 00 75 30 11 73"
+      - "79 6e 74 68 65 74 69 63 2d 6d 65 6d 62 65 72 00"
+      - "09 63 6f 6e 73 75 6d 65 72 02 06 72 61 6e 67 65"
+      - "03 00 01 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 82
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 11
+        - name: "api_name"
+          value: "4a 6f 69 6e 47 72 6f 75 70"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 22
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+  - from: "server"
+    text: "JoinGroupResponse v9: generation 1, member, error 0"
+    bytes:
+      - "00 00 00 59 00 00 00 16 00 00 00 00 00 00 00 00"
+      - "00 00 01 09 63 6f 6e 73 75 6d 65 72 06 72 61 6e"
+      - "67 65 11 73 79 6e 74 68 65 74 69 63 2d 6d 65 6d"
+      - "62 65 72 01 11 73 79 6e 74 68 65 74 69 63 2d 6d"
+      - "65 6d 62 65 72 02 11 73 79 6e 74 68 65 74 69 63"
+      - "2d 6d 65 6d 62 65 72 00 03 00 01 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 89
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 11
+        - name: "api_name"
+          value: "4a 6f 69 6e 47 72 6f 75 70"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 22
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "SyncGroupRequest v5: one assignment"
+    bytes:
+      - "00 00 00 5d 00 0e 00 05 00 00 00 17 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0a 6c 61 62"
+      - "2d 67 72 6f 75 70 00 00 00 01 11 73 79 6e 74 68"
+      - "65 74 69 63 2d 6d 65 6d 62 65 72 00 09 63 6f 6e"
+      - "73 75 6d 65 72 06 72 61 6e 67 65 02 11 73 79 6e"
+      - "74 68 65 74 69 63 2d 6d 65 6d 62 65 72 02 00 00"
+      - "00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 93
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 14
+        - name: "api_name"
+          value: "53 79 6e 63 47 72 6f 75 70"
+        - name: "api_version"
+          value: 5
+        - name: "correlation_id"
+          value: 23
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+  - from: "server"
+    text: "SyncGroupResponse v5: error 0, protocol consumer/range"
+    bytes:
+      - "00 00 00 1d 00 00 00 17 00 00 00 00 00 00 00 09"
+      - "63 6f 6e 73 75 6d 65 72 06 72 61 6e 67 65 02 00"
+      - "00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 29
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 14
+        - name: "api_name"
+          value: "53 79 6e 63 47 72 6f 75 70"
+        - name: "api_version"
+          value: 5
+        - name: "correlation_id"
+          value: 23
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "OffsetFetchRequest v9: groups array, topic lab-events"
+    bytes:
+      - "00 00 00 3d 00 09 00 09 00 00 00 18 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 02 0a 6c 61"
+      - "62 2d 67 72 6f 75 70 00 ff ff ff ff 02 0b 6c 61"
+      - "62 2d 65 76 65 6e 74 73 02 00 00 00 00 00 00 00"
+      - "00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 61
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 9
+        - name: "api_name"
+          value: "4f 66 66 73 65 74 46 65 74 63 68"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 24
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+        - name: "topic_count"
+          value: 1
+        - name: "topics"
+          value: "6c 61 62 2d 65 76 65 6e 74 73"
+  - from: "server"
+    text: "OffsetFetchResponse v9: committed offset 42, error 0"
+    bytes:
+      - "00 00 00 3a 00 00 00 18 00 00 00 00 00 02 0a 6c"
+      - "61 62 2d 67 72 6f 75 70 02 0b 6c 61 62 2d 65 76"
+      - "65 6e 74 73 02 00 00 00 00 00 00 00 00 00 00 00"
+      - "2a 00 00 00 00 00 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 58
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 9
+        - name: "api_name"
+          value: "4f 66 66 73 65 74 46 65 74 63 68"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 24
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "ProduceRequest v11: topic lab-events, no records"
+    bytes:
+      - "00 00 00 39 00 00 00 0b 00 00 00 19 00 12 73 79"
+      - "6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+      - "00 00 00 01 00 00 13 88 02 0b 6c 61 62 2d 65 76"
+      - "65 6e 74 73 02 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 57
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 0
+        - name: "api_name"
+          value: "50 72 6f 64 75 63 65"
+        - name: "api_version"
+          value: 11
+        - name: "correlation_id"
+          value: 25
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 70 72 6f 64 75 63 65 72"
+        - name: "topic_count"
+          value: 1
+        - name: "topics"
+          value: "6c 61 62 2d 65 76 65 6e 74 73"
+  - from: "server"
+    text: "ProduceResponse v11: error 0"
+    bytes:
+      - "00 00 00 39 00 00 00 19 00 02 0b 6c 61 62 2d 65"
+      - "76 65 6e 74 73 02 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 64 ff ff ff ff ff ff ff ff 00 00 00 00"
+      - "00 00 00 00 01 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 57
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 0
+        - name: "api_name"
+          value: "50 72 6f 64 75 63 65"
+        - name: "api_version"
+          value: 11
+        - name: "correlation_id"
+          value: 25
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "FetchRequest v17: topic_id only (no name)"
+    bytes:
+      - "00 00 00 64 00 01 00 11 00 00 00 1a 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 00 00 01 f4"
+      - "00 00 00 01 00 10 00 00 00 00 00 00 00 00 00 00"
+      - "00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "01 02 02 00 00 00 00 ff ff ff ff 00 00 00 00 00"
+      - "00 00 00 ff ff ff ff ff ff ff ff ff ff ff ff 00"
+      - "10 00 00 00 00 01 01 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 100
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 1
+        - name: "api_name"
+          value: "46 65 74 63 68"
+        - name: "api_version"
+          value: 17
+        - name: "correlation_id"
+          value: 26
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+        - name: "topic_count"
+          value: 1
+  - from: "server"
+    text: "FetchResponse v17: error 0"
+    bytes:
+      - "00 00 00 48 00 00 00 1a 00 00 00 00 00 00 00 00"
+      - "00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 01 02 02 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 64 00 00 00 00 00 00 00 64 00 00 00 00 00"
+      - "00 00 00 00 ff ff ff ff 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 72
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 1
+        - name: "api_name"
+          value: "46 65 74 63 68"
+        - name: "api_version"
+          value: 17
+        - name: "correlation_id"
+          value: 26
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "OffsetCommitRequest v9: topic lab-events"
+    bytes:
+      - "00 00 00 59 00 08 00 09 00 00 00 1b 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0a 6c 61 62"
+      - "2d 67 72 6f 75 70 00 00 00 01 11 73 79 6e 74 68"
+      - "65 74 69 63 2d 6d 65 6d 62 65 72 00 02 0b 6c 61"
+      - "62 2d 65 76 65 6e 74 73 02 00 00 00 00 00 00 00"
+      - "00 00 00 00 2a 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 89
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 8
+        - name: "api_name"
+          value: "4f 66 66 73 65 74 43 6f 6d 6d 69 74"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 27
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+        - name: "topic_count"
+          value: 1
+        - name: "topics"
+          value: "6c 61 62 2d 65 76 65 6e 74 73"
+  - from: "server"
+    text: "OffsetCommitResponse v9: error 0"
+    bytes:
+      - "00 00 00 1f 00 00 00 1b 00 00 00 00 00 02 0b 6c"
+      - "61 62 2d 65 76 65 6e 74 73 02 00 00 00 00 00 00"
+      - "00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 31
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 8
+        - name: "api_name"
+          value: "4f 66 66 73 65 74 43 6f 6d 6d 69 74"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 27
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "HeartbeatRequest v4"
+    bytes:
+      - "00 00 00 39 00 0c 00 04 00 00 00 1c 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0a 6c 61 62"
+      - "2d 67 72 6f 75 70 00 00 00 01 11 73 79 6e 74 68"
+      - "65 74 69 63 2d 6d 65 6d 62 65 72 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 57
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 12
+        - name: "api_name"
+          value: "48 65 61 72 74 62 65 61 74"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 28
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+  - from: "server"
+    text: "HeartbeatResponse v4: error 0"
+    bytes:
+      - "00 00 00 0c 00 00 00 1c 00 00 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 12
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 12
+        - name: "api_name"
+          value: "48 65 61 72 74 62 65 61 74"
+        - name: "api_version"
+          value: 4
+        - name: "correlation_id"
+          value: 28
+        - name: "error_code"
+          value: 0
+  - from: "client"
+    text: "MetadataRequest v12 for the missing topic ghost"
+    bytes:
+      - "00 00 00 33 00 03 00 0c 00 00 00 1d 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 02 00 00 00"
+      - "00 00 00 00 00 00 00 00 00 00 00 00 00 06 67 68"
+      - "6f 73 74 00 01 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 51
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 12
+        - name: "correlation_id"
+          value: 29
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+        - name: "topic_count"
+          value: 1
+        - name: "topics"
+          value: "67 68 6f 73 74"
+  - from: "server"
+    text: "MetadataResponse v12: ghost answers UNKNOWN_TOPIC_OR_PARTITION (3)"
+    bytes:
+      - "00 00 00 57 00 00 00 1d 00 00 00 00 00 02 00 00"
+      - "00 01 0c 62 72 6f 6b 65 72 31 2e 6c 61 62 00 00"
+      - "71 a4 00 00 12 73 79 6e 74 68 65 74 69 63 2d 63"
+      - "6c 75 73 74 65 72 00 00 00 01 02 00 03 06 67 68"
+      - "6f 73 74 00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 01 80 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 87
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 3
+        - name: "api_name"
+          value: "4d 65 74 61 64 61 74 61"
+        - name: "api_version"
+          value: 12
+        - name: "correlation_id"
+          value: 29
+        - name: "error_code"
+          value: 3
+  - from: "client"
+    text: "LeaveGroupRequest v5: one member identity"
+    bytes:
+      - "00 00 00 38 00 0d 00 05 00 00 00 1e 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 0a 6c 61 62"
+      - "2d 67 72 6f 75 70 02 11 73 79 6e 74 68 65 74 69"
+      - "63 2d 6d 65 6d 62 65 72 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 56
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 13
+        - name: "api_name"
+          value: "4c 65 61 76 65 47 72 6f 75 70"
+        - name: "api_version"
+          value: 5
+        - name: "correlation_id"
+          value: 30
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+  - from: "server"
+    text: "LeaveGroupResponse v5: error 0"
+    bytes:
+      - "00 00 00 22 00 00 00 1e 00 00 00 00 00 00 00 02"
+      - "11 73 79 6e 74 68 65 74 69 63 2d 6d 65 6d 62 65"
+      - "72 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 34
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 13
+        - name: "api_name"
+          value: "4c 65 61 76 65 47 72 6f 75 70"
+        - name: "api_version"
+          value: 5
+        - name: "correlation_id"
+          value: 30
+        - name: "error_code"
+          value: 0

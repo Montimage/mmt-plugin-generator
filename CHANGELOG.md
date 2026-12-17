@@ -9,6 +9,27 @@ uses [semantic versioning](https://semver.org/) for its command line, its
 
 ### Added
 
+- `examples/kafka` (#201): flexible (KIP-482) versions and the
+  consumer-group and offset APIs of the Kafka plugin — Produce 0-11,
+  Fetch 0-17, Metadata 0-12, OffsetCommit 0-9, OffsetFetch 0-9,
+  FindCoordinator 0-6, JoinGroup 0-9, Heartbeat 0-4, LeaveGroup 0-5,
+  SyncGroup 0-5 and ApiVersions 0-4, with request header v2, response
+  header v1 (ApiVersions keeps v0, KIP-511), compact strings, arrays
+  and bytes, and nested tagged buffers. The first-frame classifier now
+  parses the request body strictly to the last byte under the exact
+  per-version schema — truncation, a malformed compact varint, a
+  trailing byte or an unsupported api key all fail — while an already
+  claimed session tolerates unsupported apis (reported without
+  `api_name`). Response error extraction skips the flexible header's
+  tagged buffer and reads the version-correct error position of every
+  supported api. `tests/make_pcaps.py` adds a deterministic flexible
+  consumer-group capture and truncated/malformed flexible negative
+  controls; `tests/record_pcaps.sh` records a real `apache/kafka:3.9.1`
+  broker and console clients in containers (`sa-k-*`), and the
+  committed `tests/recorded/kafka-lab.pcap` is pinned by
+  `recorded/manifest.json` (sha256, image digests, tshark version) and
+  re-verified by `tests/validate_recorded.py`.
+
 - `examples/kafka` (#193): a Kafka wire-protocol example plugin,
   `kafka_example` (id 952, SDK profile 1.10.2), for east-west visibility
   of broker traffic that classified as `unknown`. Its hook classifier

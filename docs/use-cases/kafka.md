@@ -88,8 +88,11 @@ full flexible consumer-group session), the stdlib-only capture
 generator `make_pcaps.py`, the four committed synthetic captures and
 `check_pcaps.sh` — which verifies the captures are byte-for-byte
 reproducible and, with tshark, compares the plugin's fields against
-`kafka`-decoded frames (and fails when tshark is not on PATH: the
-comparison is the check).
+`kafka`-decoded frames. tshark runs pinned: a temporary container of
+the same digest-pinned netshoot image `record_pcaps.sh` uses, reached
+through a `tshark` wrapper the script puts on PATH (docker is
+required), and `validate_recorded.py` refuses any other version than
+the manifest's `tshark_version`.
 
 `tests/record_pcaps.sh` runs the real check in containers: an
 `apache/kafka:3.9.1@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed`

@@ -3,10 +3,13 @@
 #
 # Usage: MMT_BASE=<private mmt-dpi prefix> bash examples/kafka/tests/check_pcaps.sh
 #
-# Needs a C compiler, the libpcap headers (pcap_eval.py) and tshark on
-# PATH: the differential comparisons are the check, so the script fails
-# when tshark is absent rather than skipping them (as
-# examples/postgresql's check does). The synthetic captures are regenerated
+# Needs a C compiler, the libpcap headers (pcap_eval.py) and docker: the
+# differential comparisons are the check, and tshark runs pinned — inside
+# a temporary container (sa-k-tshark-$$) of the same digest-pinned
+# netshoot image record_pcaps.sh records with — through a wrapper the
+# script prepends to PATH, so every direct or indirect tshark use
+# (pcap_eval.py, validate_recorded.py, check_tshark_fields.py) gets that
+# exact version. The synthetic captures are regenerated
 # in a temporary directory and compared with the committed ones before the
 # evaluations run; the recorded capture is checked against its manifest,
 # then only its supported-api frames are field-compared with tshark.
@@ -23,7 +26,30 @@ fail() { echo "FAIL: $*"; exit 1; }
 [ -f "$MMT_BASE/dpi/include/mmt_core.h" ] || fail "$MMT_BASE is not an mmt-dpi prefix"
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+TSHARK_CTR="sa-k-tshark-$$"
+cleanup() {
+    rm -rf "$WORK"
+    docker rm -f "$TSHARK_CTR" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+# The pinned tshark: a detached netshoot container (the same
+# digest-pinned image record_pcaps.sh uses) with no network, the
+# repository read-only at its identical absolute path and /tmp shared so
+# captures land where the wrapper's callers put them. A wrapper on PATH
+# makes every tshark use hit that container.
+NETSHOOT="nicolaka/netshoot@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc3277bd697bc3db7b40a"
+command -v docker >/dev/null 2>&1 || fail "docker is not on PATH: the pinned tshark runs in a container"
+docker run -d --name "$TSHARK_CTR" --network none \
+    -v "$REPO_ROOT:$REPO_ROOT:ro" -v /tmp:/tmp \
+    "$NETSHOOT" sleep infinity >/dev/null \
+    || fail "could not start the pinned netshoot tshark container"
+mkdir -p "$WORK/bin"
+printf '#!/bin/sh\nexec docker exec "%s" tshark "$@"\n' "$TSHARK_CTR" > "$WORK/bin/tshark"
+chmod +x "$WORK/bin/tshark"
+PATH="$WORK/bin:$PATH"
+export PATH
+tshark --version >/dev/null 2>&1 || fail "the pinned tshark container does not answer"
 
 python3 "$PROJECT/tests/make_pcaps.py" "$WORK/pcaps" >/dev/null
 for cap in kafka-produce-fetch-metadata.pcap kafka-consumer-group.pcap \
@@ -37,10 +63,6 @@ uv run --project "$REPO_ROOT" mmt-plugin -C "$PROJECT" build --sdk "$MMT_BASE" >
     || fail "mmt-plugin build"
 PLUGIN="$PROJECT/build/mmtp_kafka_example.so"
 [ -f "$PLUGIN" ] || fail "$PLUGIN missing after build"
-
-if ! command -v tshark >/dev/null 2>&1; then
-    fail "tshark is not on PATH: the differential comparisons are the check"
-fi
 
 python3 "$PCAP_EVAL" --sdk "$MMT_BASE" --plugin "$PLUGIN" \
     --label kafka_example --parent tcp:dport=29092 \

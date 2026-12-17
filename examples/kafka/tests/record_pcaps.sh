@@ -19,10 +19,11 @@ NETSHOOT="nicolaka/netshoot@sha256:7c6d613e96cbd29bc74f2d1d35035eeb2ec5e7b1cfbbc
 NET=sa-k-net
 BROKER=sa-k-broker
 CAPTURE=sa-k-cap
+TVER=sa-k-ver
 BOOTSTRAP="sa-k-broker:9092"
 
 cleanup() {
-    docker rm -f "$CAPTURE" "$BROKER" >/dev/null 2>&1 || true
+    docker rm -f "$CAPTURE" "$BROKER" "$TVER" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -43,19 +44,42 @@ docker run -d --name "$BROKER" --network "$NET" \
     -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1 \
     "$KAFKA_IMAGE" >/dev/null
 
-# Wait for the broker, then create the topic before the capture starts:
-# topic administration traffic must not pollute the recording.
-for _ in $(seq 1 60); do
-    if docker exec "$BROKER" /opt/kafka/bin/kafka-topics.sh \
-        --bootstrap-server "$BOOTSTRAP" --create --topic lab-events \
-        --partitions 1 --replication-factor 1 >/dev/null 2>&1; then
+# Wait for the broker to answer, then create the topic before the
+# capture starts: topic administration traffic must not pollute the
+# recording. Both waits are generous — a cold KRaft format and JVM start
+# can take well over a minute — and failure is a hard error, not a race.
+for _ in $(seq 1 90); do
+    if docker exec "$BROKER" /opt/kafka/bin/kafka-broker-api-versions.sh \
+        --bootstrap-server "$BOOTSTRAP" >/dev/null 2>&1; then
         break
     fi
     sleep 2
 done
-docker exec "$BROKER" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" \
-    --describe --topic lab-events | grep -q lab-events \
-    || { echo "broker did not come up"; exit 1; }
+docker exec "$BROKER" /opt/kafka/bin/kafka-broker-api-versions.sh \
+    --bootstrap-server "$BOOTSTRAP" >/dev/null 2>&1 \
+    || { echo "broker did not come up"; docker logs "$BROKER" 2>&1 | tail -20; exit 1; }
+for _ in $(seq 1 30); do
+    if docker exec "$BROKER" /opt/kafka/bin/kafka-topics.sh \
+        --bootstrap-server "$BOOTSTRAP" --create --topic lab-events \
+        --partitions 1 --replication-factor 1 >"$WORK/create.log" 2>&1; then
+        break
+    fi
+    sleep 2
+done
+# The create can succeed while the describe that follows still sees no
+# topic (metadata propagation): verify with a retry, not a single shot.
+# The describe output goes to a file first: piping it into grep -q under
+# pipefail races grep's early exit against the tool's SIGPIPE death.
+for _ in $(seq 1 30); do
+    if docker exec "$BROKER" /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" \
+        --describe --topic lab-events >"$WORK/describe.log" 2>&1 \
+        && grep -q "Topic: lab-events" "$WORK/describe.log"; then
+        break
+    fi
+    sleep 2
+done
+grep -q "Topic: lab-events" "$WORK/describe.log" \
+    || { cat "$WORK/describe.log" >&2; echo "topic lab-events was not created"; exit 1; }
 docker exec "$BROKER" bash -c \
     'echo "auto.commit.interval.ms=1000" > /tmp/consumer.cfg'
 
@@ -76,24 +100,33 @@ done
 docker exec "$BROKER" bash -c \
     'for i in 1 2 3; do echo "msg-$i"; done | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server '"$BOOTSTRAP"' --topic lab-events' >/dev/null
 
+# Give tcpdump a moment past each phase so no frame is still in flight
+# when the next one starts; determinism here is what makes the committed
+# capture verifiably the product of this script.
+sleep 2
+
 # A consumer group kept resident so its Heartbeat and OffsetCommit frames
 # are captured; stopping it cleanly records LeaveGroup.
 docker exec "$BROKER" bash -c \
-    'timeout -s TERM 7 /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server '"$BOOTSTRAP"' --topic lab-events --group lab-group --consumer.config /tmp/consumer.cfg --from-beginning' \
+    'timeout -s TERM 8 /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server '"$BOOTSTRAP"' --topic lab-events --group lab-group --consumer.config /tmp/consumer.cfg --from-beginning' \
     >/dev/null 2>&1 || true
+sleep 2
 
 # A consumer on a missing topic: the broker answers Metadata with
 # UNKNOWN_TOPIC_OR_PARTITION (error code 3).
 docker exec "$BROKER" bash -c \
-    'timeout 6 /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server '"$BOOTSTRAP"' --topic missing-topic --group lab-ghost' \
+    'timeout 7 /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server '"$BOOTSTRAP"' --topic missing-topic --group lab-ghost' \
     >/dev/null 2>&1 || true
 
-sleep 2
+sleep 4
 docker stop "$CAPTURE" >/dev/null
 [ -s "$WORK/kafka-lab.pcap" ] || { echo "the capture is empty"; exit 1; }
 cp "$WORK/kafka-lab.pcap" "$OUT_DIR/kafka-lab.pcap"
 
-TSHARK_VERSION="$(docker run --rm "$NETSHOOT" tshark --version | head -1)"
+# The recording tshark's version, from a named container of the same
+# pinned netshoot image (check_pcaps.sh validates with exactly this one).
+docker run -d --name "$TVER" --network none "$NETSHOOT" sleep 60 >/dev/null
+TSHARK_VERSION="$(docker exec "$TVER" tshark --version | head -1)"
 CAP_SHA256="$(sha256sum "$OUT_DIR/kafka-lab.pcap" | cut -d' ' -f1)"
 cat > "$OUT_DIR/manifest.json" <<EOF
 {

@@ -5,7 +5,7 @@
   "tshark_version": "TShark (Wireshark) 4.6.9 (Git commit 2d548b197c75).",
   "captures": {
     "kafka-lab.pcap": {
-      "sha256": "35e2f102edd112c13fcf6901e950ee863cd6c0f2f1991812deb5eafb48055659",
+      "sha256": "03bd1341a57e4ee5dad593bbebb94fe8aef37d91ca60e7f4bb6fec4e0d58f5ba",
       "covers": "ApiVersions, Metadata (incl. UNKNOWN_TOPIC_OR_PARTITION error 3), Produce, FindCoordinator, JoinGroup, SyncGroup, OffsetFetch, Fetch, OffsetCommit, Heartbeat, LeaveGroup exchanges of a console producer and a consumer group"
     }
   }

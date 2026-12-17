@@ -3,6 +3,11 @@
 
 Usage: validate_recorded.py [tests/recorded]
 
+The first line of ``tshark --version`` must equal the manifest's
+``tshark_version`` exactly: the pinned tshark is part of the check, not
+an incidental detail of it (``check_pcaps.sh`` puts the pinned
+netshoot-image tshark on PATH for this).
+
 For every capture manifest.json records, checks its sha256, then asks
 tshark (on PATH) that the required api keys are present — Produce (0),
 Fetch (1), Metadata (3), OffsetCommit (8), OffsetFetch (9), FindCoordinator
@@ -46,6 +51,17 @@ def main() -> int:
         print("validate_recorded: tshark is not on PATH", file=sys.stderr)
         return 3
     problems: list[str] = []
+    version = subprocess.run(["tshark", "--version"], capture_output=True, text=True, check=False)
+    if version.returncode != 0:
+        print(
+            f"validate_recorded: tshark --version failed: {version.stderr.strip()}",
+            file=sys.stderr,
+        )
+        return 3
+    first_line = version.stdout.splitlines()[0] if version.stdout.strip() else ""
+    expected = manifest["tshark_version"]
+    if first_line != expected:
+        problems.append(f"tshark version {first_line!r} != manifest {expected!r}")
     for name, entry in manifest["captures"].items():
         capture = directory / name
         if not capture.is_file():

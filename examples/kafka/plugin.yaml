@@ -42,7 +42,7 @@ attributes:
   - name: client_id
     type: MMT_STRING_DATA     # the request header's client id, its first 63 bytes; absent when null
   - name: topic_count
-    type: MMT_U16_DATA        # the request's declared topic count (Produce, Fetch, Metadata, OffsetCommit, OffsetFetch; Fetch v13+ counts topic_ids); absent for a null topics array
+    type: MMT_U16_DATA        # the request's declared topic count (Produce, Fetch, Metadata, OffsetCommit, OffsetFetch; Fetch v13+ counts topic_ids); absent for a null topics array or a count above 65535
   - name: topics
     type: MMT_STRING_DATA     # the request's first 3 topic names, comma-separated, its first 63 bytes; absent where the version carries topic ids and no names (Fetch v13+)
   - name: error_code

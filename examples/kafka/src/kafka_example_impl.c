@@ -61,7 +61,6 @@
 #define KF_MAX_FRAME 0x6400000u /* 100 MiB, Kafka's default socket.request.max.bytes */
 #define KF_MIN_REQUEST 10       /* api_key, api_version, correlation_id, client_id length */
 #define KF_MAX_CLIENT_ID 128
-#define KF_MAX_TOPICS 512
 #define KF_TOPICS_KEPT 3        /* the first N topic names exported */
 #define KF_PENDING 64           /* the unanswered requests remembered */
 
@@ -513,11 +512,11 @@ static void kf_topic(struct kf_topics *t, const uint8_t *s, unsigned len)
     t->kept++;
 }
 
-/* A named-topics array's declared count, reported once and only when it is
-   plausible for the attribute. */
+/* A named-topics array's declared count, reported once and only when the
+   attribute can represent it: a nonnegative count up to UINT16_MAX. */
 static void kf_topic_count(struct kf_topics *t, long count)
 {
-    if (!t->counted && count >= 0 && count <= KF_MAX_TOPICS) {
+    if (!t->counted && count >= 0 && count <= UINT16_MAX) {
         t->count = (uint32_t)count;
         t->counted = true;
     }

@@ -905,8 +905,8 @@ static bool kf_req_offset_fetch(struct kf_cur *c, uint16_t v, struct kf_topics *
     return kf_tags(c);
 }
 
-/* FindCoordinatorRequest (key 10): v0-3 key and key_type v1+;
-   v4-6 [coordinator_keys]. */
+/* FindCoordinatorRequest (key 10): v0-3 key; key_type v1+ (inline before
+   coordinator_keys on v4-6 too); v4-6 [coordinator_keys]. */
 static bool kf_req_find_coordinator(struct kf_cur *c, uint16_t v, struct kf_topics *t)
 {
     bool nul;
@@ -920,9 +920,13 @@ static bool kf_req_find_coordinator(struct kf_cur *c, uint16_t v, struct kf_topi
             return false;
         }
     } else {
-        long nk = kf_arr(c, false, &nul);
+        long nk;
         long i;
 
+        if (!kf_skip(c, 1)) { /* key_type */
+            return false;
+        }
+        nk = kf_arr(c, false, &nul);
         if (nk < 0 || c->fail) {
             c->fail = true;
             return false;
@@ -1159,6 +1163,94 @@ static unsigned kf_request_header(const uint8_t *p, unsigned n, uint16_t *api_ke
     return 10 + (len < 0 ? 0 : (unsigned)len);
 }
 
+/* The first partition error of a responses/topics shape whose topic entry
+   is name then partitions, and whose partition entry starts partition_index
+   then error_code (Produce, OffsetCommit and Fetch v0-6 responses). The
+   first topic's empty partitions array does not end the search: its tagged
+   buffer is skipped and the next topic is tried. Returns false when no
+   partition error is present or the bytes do not reach the first one. */
+static bool kf_partition_error_in_topics(struct kf_cur *c, uint16_t *code)
+{
+    bool nul;
+    long nt = kf_arr(c, false, &nul);
+    long i;
+
+    if (nt < 0 || c->fail) {
+        return false;
+    }
+    for (i = 0; i < nt; i++) {
+        long np;
+
+        if (!kf_strn(c, false, NULL, NULL, NULL)) { /* the topic's name */
+            return false;
+        }
+        np = kf_arr(c, false, &nul);
+        if (np < 0 || c->fail) {
+            return false;
+        }
+        if (np >= 1) {
+            if (!kf_skip(c, 4) || !kf_need(c, 2)) { /* partition_index */
+                return false;
+            }
+            *code = kf_rd16(c);
+            return true;
+        }
+        if (!kf_tags(c)) { /* the empty topic's tagged buffer */
+            return false;
+        }
+    }
+    return false;
+}
+
+/* The first partition error of an OffsetFetch topics array: 1 found, 0 the
+   array has none, -1 the bytes do not reach one. Every topic is walked, its
+   flexible tagged buffer included, because the first partition error may be
+   in a later topic when an earlier topic's partitions array is empty. */
+static int kf_offset_fetch_topics_error(struct kf_cur *c, uint16_t api_version, bool nullable,
+                                        uint16_t *code)
+{
+    bool nul;
+    long nt = kf_arr(c, nullable, &nul);
+    long i;
+
+    if (c->fail) {
+        return -1;
+    }
+    if (nul) {
+        return 0;
+    }
+    for (i = 0; i < nt; i++) {
+        long np;
+
+        if (!kf_strn(c, false, NULL, NULL, NULL)) { /* name */
+            return -1;
+        }
+        np = kf_arr(c, false, &nul);
+        if (np < 0 || c->fail) {
+            return -1;
+        }
+        if (np >= 1) {
+            /* partition_index, committed_offset, [v5+ leader_epoch],
+               nullable metadata, then error_code */
+            if (!kf_skip(c, 12)) {
+                return -1;
+            }
+            if (api_version >= 5 && !kf_skip(c, 4)) {
+                return -1;
+            }
+            if (!kf_strn(c, true, NULL, NULL, NULL) || !kf_need(c, 2)) {
+                return -1;
+            }
+            *code = kf_rd16(c);
+            return 1;
+        }
+        if (!kf_tags(c)) { /* the empty topic's tagged buffer */
+            return -1;
+        }
+    }
+    return 0;
+}
+
 /* The response's first error code, at its api-specific position — the
    first error in wire order. Returns false when the bytes do not reach
    it. ``flex`` is the response body's encoding (the api's flexible range);
@@ -1189,19 +1281,7 @@ static bool kf_response_error(uint16_t api_key, uint16_t api_version, const uint
         if (api_key == 8 && api_version >= 3 && !kf_skip(&c, 4)) {
             return false; /* v3+: throttle_time_ms first */
         }
-        count = kf_arr(&c, false, &nul);
-        if (count < 1 || c.fail) {
-            return false;
-        }
-        if (!kf_strn(&c, false, NULL, NULL, NULL)) { /* the first topic's name */
-            return false;
-        }
-        count = kf_arr(&c, false, &nul);
-        if (count < 1 || c.fail || !kf_skip(&c, 4) || !kf_need(&c, 2)) {
-            return false;
-        }
-        *code = kf_rd16(&c); /* partition index, then error_code */
-        return true;
+        return kf_partition_error_in_topics(&c, code);
     case 3: { /* MetadataResponse: [v3+ throttle], [brokers], [v2+
                  cluster_id], [v1+ controller_id], [topics] */
         long nb, i;
@@ -1244,44 +1324,19 @@ static bool kf_response_error(uint16_t api_key, uint16_t api_version, const uint
         return true;
     }
     case 9: { /* OffsetFetchResponse: [v3+ throttle]; v0-7 [topics] then
-                 [v2-7 error_code]; v8+ [groups]: group_id, nullable
-                 [topics], error_code */
+                 [v2-7 error_code]; v8+ [groups]: group_id, [topics],
+                 error_code */
         if (api_version >= 3 && !kf_skip(&c, 4)) { /* throttle_time_ms */
             return false;
         }
         if (api_version <= 7) {
-            long nt = kf_arr(&c, false, &nul);
+            int found = kf_offset_fetch_topics_error(&c, api_version, false, code);
 
-            if (c.fail || nul) {
-                return false;
+            if (found != 0) {
+                return found == 1;
             }
-            if (nt >= 1) {
-                long np;
-
-                if (!kf_strn(&c, false, NULL, NULL, NULL)) { /* name */
-                    return false;
-                }
-                np = kf_arr(&c, false, &nul);
-                if (np >= 1 && !c.fail) {
-                    /* partition_index, committed_offset, [v5+ leader_epoch],
-                       nullable metadata, then error_code */
-                    if (!kf_skip(&c, 12)) {
-                        return false;
-                    }
-                    if (api_version >= 5 && !kf_skip(&c, 4)) {
-                        return false;
-                    }
-                    if (!kf_strn(&c, true, NULL, NULL, NULL)) {
-                        return false;
-                    }
-                    if (!kf_need(&c, 2)) {
-                        return false;
-                    }
-                    *code = kf_rd16(&c);
-                    return true;
-                }
-                /* an empty first shape: the top-level error is next */
-            }
+            /* The top-level error follows every topic, so it is the first
+               error only when no topic carried a partition. */
             if (api_version >= 2 && kf_need(&c, 2)) {
                 *code = kf_rd16(&c);
                 return true;
@@ -1296,34 +1351,15 @@ static bool kf_response_error(uint16_t api_key, uint16_t api_version, const uint
             return false;
         }
         {
-            long nt = kf_arr(&c, true, &nul);
+            int found = kf_offset_fetch_topics_error(&c, api_version, false, code);
 
-            if (c.fail) {
-                return false;
-            }
-            if (!nul && nt >= 1) {
-                long np;
-
-                if (!kf_strn(&c, false, NULL, NULL, NULL)) { /* name */
-                    return false;
-                }
-                np = kf_arr(&c, false, &nul);
-                if (np >= 1 && !c.fail) {
-                    if (!kf_skip(&c, 16)) { /* index, offset, leader_epoch */
-                        return false;
-                    }
-                    if (!kf_strn(&c, true, NULL, NULL, NULL)) { /* metadata */
-                        return false;
-                    }
-                    if (!kf_need(&c, 2)) {
-                        return false;
-                    }
-                    *code = kf_rd16(&c); /* the first partition's error */
-                    return true;
-                }
+            if (found != 0) {
+                return found == 1;
             }
         }
-        if (!kf_need(&c, 2)) { /* the group's error_code */
+        /* The group error follows its topics in the wire order: use it only
+           when no earlier partition of that group carried one. */
+        if (!kf_need(&c, 2)) {
             return false;
         }
         *code = kf_rd16(&c);

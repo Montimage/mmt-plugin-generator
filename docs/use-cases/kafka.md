@@ -92,20 +92,24 @@ reproducible and, with tshark, compares the plugin's fields against
 comparison is the check).
 
 `tests/record_pcaps.sh` runs the real check in containers: an
-`apache/kafka:3.9.1` broker, a console producer and a consumer group,
-captured by a pinned netshoot image; the committed
-`tests/recorded/kafka-lab.pcap` (sha256 in `recorded/manifest.json`,
-re-verified by `validate_recorded.py`) carries every supported api the
-client speaks — Produce, Fetch, Metadata, ApiVersions and the whole
-consumer-group set — including a Metadata `UNKNOWN_TOPIC_OR_PARTITION`
-(3) error. The lab capture's ListOffsets and InitProducerId traffic is
-outside the supported set, so those responses carry no expected error
-code. Full details in `examples/README.md`, "Kafka".
+`apache/kafka:3.9.1@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed`
+broker, a console producer and a consumer group, captured by a pinned
+netshoot image; the committed `tests/recorded/kafka-lab.pcap` (sha256 in
+`recorded/manifest.json`, re-verified by `validate_recorded.py`) carries
+every supported api the client speaks — Produce, Fetch, Metadata,
+ApiVersions and the whole consumer-group set — including a Metadata
+`UNKNOWN_TOPIC_OR_PARTITION` (3) error. The lab capture's ListOffsets,
+InitProducerId and OffsetForLeaderEpoch traffic is outside the supported
+set: `check_tshark_fields.py --supported-keys` does not field-compare it,
+while supported frames are compared exactly (a malformed supported frame
+fails; a supported response's error code, including the Metadata error 3,
+must match). Full details in `examples/README.md`, "Kafka".
 
 ## Limitations
 
 Only the api keys and versions in the table are classified — a frame for
-ListOffsets, InitProducerId or any other api is not. Frames longer than
+ListOffsets, InitProducerId, OffsetForLeaderEpoch or any other api is
+not. Frames longer than
 16384 bytes are read only from their first bytes, a sequence gap
 desynchronizes its direction rather than resynchronizing, at most 64
 unanswered requests are remembered, and a session joined

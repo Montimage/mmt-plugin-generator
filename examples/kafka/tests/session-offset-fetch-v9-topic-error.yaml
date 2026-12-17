@@ -1,0 +1,99 @@
+# Session test of the kafka_example plugin, issue #201.
+# Values from the Apache Kafka protocol guide (OffsetFetchRequest/OffsetFetchResponse v9,
+# a flexible version: compact strings and arrays, tagged buffers).
+schema: 1
+id: "kafka/session-offset-fetch-v9-topic-error"
+model: "kafka"
+summary: "An OffsetFetchResponse v9 whose first topic has an empty partitions array: the first partition error is in the second topic"
+source: "Apache Kafka protocol guide: OffsetFetchResponse v9 topic entries are name, partitions, then a tagged buffer; a partition carries partition_index, committed_offset, leader_epoch, metadata and error_code"
+session:
+  through: "tcp:dport=39093,sport=40001"
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+packets:
+  - open: true
+  - from: "client"
+    text: "OffsetFetchRequest v9 for topic second-topic"
+    bytes:
+      - "00 00 00 3f 00 09 00 09 00 00 00 29 00 0d 73 79"
+      - "6e 74 68 65 74 69 63 2d 63 6c 69 00 02 0a 6c 61"
+      - "62 2d 67 72 6f 75 70 00 ff ff ff ff 02 0d 73 65"
+      - "63 6f 6e 64 2d 74 6f 70 69 63 02 00 00 00 00 00"
+      - "00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 1
+        - name: "frame_type"
+          value: "72 65 71 75 65 73 74"
+        - name: "frame_length"
+          value: 63
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 9
+        - name: "api_name"
+          value: "4f 66 66 73 65 74 46 65 74 63 68"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 41
+        - name: "client_id"
+          value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+        - name: "topic_count"
+          value: 1
+        - name: "topics"
+          value: "73 65 63 6f 6e 64 2d 74 6f 70 69 63"
+  - from: "server"
+    text: "OffsetFetchResponse v9: empty-topic has no partitions, second-topic partition 0 has error 3"
+    bytes:
+      - "00 00 00 4a 00 00 00 29 00 00 00 00 00 02 0a 6c"
+      - "61 62 2d 67 72 6f 75 70 03 0c 65 6d 70 74 79 2d"
+      - "74 6f 70 69 63 01 00 0d 73 65 63 6f 6e 64 2d 74"
+      - "6f 70 69 63 02 00 00 00 00 00 00 00 00 00 00 00"
+      - "2a 00 00 00 00 00 00 03 00 00 00 00 00 00"
+    expect:
+      attributes:
+        - name: "is_client"
+          value: 0
+        - name: "frame_type"
+          value: "72 65 73 70 6f 6e 73 65"
+        - name: "frame_length"
+          value: 74
+        - name: "frame_count"
+          value: 1
+        - name: "api_key"
+          value: 9
+        - name: "api_name"
+          value: "4f 66 66 73 65 74 46 65 74 63 68"
+        - name: "api_version"
+          value: 9
+        - name: "correlation_id"
+          value: 41
+        - name: "error_code"
+          value: 3

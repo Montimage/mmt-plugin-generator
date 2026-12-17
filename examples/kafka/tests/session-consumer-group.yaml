@@ -6,7 +6,7 @@
 schema: 1
 id: "kafka/session-consumer-group"
 model: "kafka"
-summary: "Flexible versions on TCP port 29092: ApiVersions v4, FindCoordinator v3, JoinGroup v9, SyncGroup v5, OffsetFetch v9, Produce v11, Fetch v17, OffsetCommit v9, Heartbeat v4, a Metadata v12 error and LeaveGroup v5"
+summary: "Flexible versions on TCP port 29092: ApiVersions v4, FindCoordinator v3 (kept for the pre-array shape), JoinGroup v9, SyncGroup v5, OffsetFetch v9, Produce v11, Fetch v17, OffsetCommit v9, Heartbeat v4, a Metadata v12 error and LeaveGroup v5"
 source: "Apache Kafka protocol guide: KIP-482 flexible versions (compact strings/arrays, tagged buffers) and KIP-511 (the ApiVersions response keeps header v0)"
 session:
   through: "tcp:dport=29092,sport=49154"
@@ -357,7 +357,7 @@ packets:
       - "00 00 00 39 00 00 00 19 00 02 0b 6c 61 62 2d 65"
       - "76 65 6e 74 73 02 00 00 00 00 00 00 00 00 00 00"
       - "00 00 00 64 ff ff ff ff ff ff ff ff 00 00 00 00"
-      - "00 00 00 00 00 00 00 00 00 00 00 00 00"
+      - "00 00 00 00 01 00 00 00 00 00 00 00 00"
     expect:
       attributes:
         - name: "is_client"

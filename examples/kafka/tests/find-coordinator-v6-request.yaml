@@ -1,17 +1,17 @@
 # Packet test of the kafka_example plugin, issue #201.
 # Values from the Apache Kafka protocol guide (FindCoordinatorRequest v6,
-# a flexible version: header v2, compact strings, a compact primitive
-# string array, tagged buffers).
+# a flexible version: header v2, compact strings, key_type before the
+# compact string array, tagged buffers).
 schema: 1
 id: "kafka/find-coordinator-v6-request"
 model: "kafka"
 summary: "A flexible FindCoordinatorRequest v6 for keys lab-group and lab-events"
 bytes:
-  - "00 00 00 2f 00 0a 00 06 00 00 00 07 00 0d 73 79"
-  - "6e 74 68 65 74 69 63 2d 63 6c 69 00 03 0a 6c 61"
-  - "62 2d 67 72 6f 75 70 0b 6c 61 62 2d 65 76 65 6e"
-  - "74 73 00"
-bytes_source: "packed from the Apache Kafka protocol guide: length 47, request header v2 (api_key 10, api_version 6, correlation id 7, client id synthetic-cli, empty tag buffer), compact coordinator_keys array of two (lab-group, lab-events), empty root tag buffer"
+  - "00 00 00 30 00 0a 00 06 00 00 00 07 00 0d 73 79"
+  - "6e 74 68 65 74 69 63 2d 63 6c 69 00 00 03 0a 6c"
+  - "61 62 2d 67 72 6f 75 70 0b 6c 61 62 2d 65 76 65"
+  - "6e 74 73 00"
+bytes_source: "packed from the Apache Kafka protocol guide: length 48, request header v2 (api_key 10, api_version 6, correlation id 7, client id synthetic-cli, empty tag buffer), key_type 0, compact coordinator_keys array of two (lab-group, lab-events), empty root tag buffer"
 expect:
   protocol: "KAFKA_EXAMPLE"
   proto_id: 952
@@ -36,7 +36,7 @@ expect:
       type: "MMT_U32_DATA"
       offset: 0
       length: 4
-      value: 47
+      value: 48
       source: "the length prefix packed above"
     - name: "frame_count"
       type: "MMT_U16_DATA"

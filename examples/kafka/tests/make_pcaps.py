@@ -345,9 +345,10 @@ def metadata_response(version: int, correlation: int, results: list[tuple[str, i
 # --- flexible-version messages (KIP-482), Kafka 3.9.1's own versions ---
 #
 # The versions below are what a Kafka 3.9.1 client negotiates: ApiVersions
-# v4, Metadata v12, Produce v11, FindCoordinator v3, JoinGroup v9,
+# v4, Metadata v12, Produce v11, FindCoordinator v6, JoinGroup v9,
 # SyncGroup v5, OffsetFetch v9, Fetch v17, OffsetCommit v9, Heartbeat v4,
-# LeaveGroup v5.
+# LeaveGroup v5. The synthetic session still uses FindCoordinator v3, not as
+# the negotiated version but to cover the pre-array request shape.
 
 
 def api_versions_request_v4(correlation: int, client_id: str) -> bytes:
@@ -383,9 +384,11 @@ def produce_request_v11(
 
 def produce_response_v11(correlation: int, topic: str, error: int = 0) -> bytes:
     # [responses]: name, [{index, error_code, base_offset, log_append_time,
-    # log_start_offset, record_errors(null), error_message(null), tags}],
-    # tags; throttle_time_ms; (NodeEndpoints is tagged).
-    partition = struct.pack("!ihqqq", 0, error, 100, -1, 0) + b"\x00" + cstring_or_null(None) + TAG
+    # log_start_offset, record_errors(empty, non-null), error_message(null),
+    # tags}], tags; throttle_time_ms; (NodeEndpoints is tagged).
+    partition = (
+        struct.pack("!ihqqq", 0, error, 100, -1, 0) + carray([]) + cstring_or_null(None) + TAG
+    )
     body = carray([cstring(topic) + carray([partition]) + TAG]) + struct.pack("!i", 0)
     return flex_response(correlation, body)
 
@@ -576,9 +579,11 @@ def kafka_capture(path: Path) -> None:
 
 def consumer_group_capture(path: Path) -> None:
     """A flexible-version session on port 29092 at a Kafka 3.9.1 client's
-    versions: ApiVersions v4, FindCoordinator v3, JoinGroup v9, SyncGroup
-    v5, OffsetFetch v9, Produce v11, Fetch v17 (topic_id, no names),
-    OffsetCommit v9, Heartbeat v4, a Metadata v12 error and LeaveGroup v5."""
+    versions: ApiVersions v4, JoinGroup v9, SyncGroup v5, OffsetFetch v9,
+    Produce v11, Fetch v17 (topic_id, no names), OffsetCommit v9, Heartbeat
+    v4, a Metadata v12 error and LeaveGroup v5. FindCoordinator is v3 here,
+    not the v6 a Kafka 3.9.1 client negotiates, to cover the pre-array
+    request shape."""
     pcap = Pcap()
     c = Connection(pcap, 49154)
     c.open()

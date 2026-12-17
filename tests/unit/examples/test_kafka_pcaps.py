@@ -120,6 +120,17 @@ def test_the_consumer_group_capture_carries_the_flexible_exchange() -> None:
         assert payload in data
 
 
+def test_produce_response_v11_record_errors_is_an_empty_non_null_compact_array() -> None:
+    """record_errors is non-nullable in ProduceResponse v11: its empty
+    compact array is length-plus-one 1 (byte 52), never null (byte 0)."""
+    module = _module()
+    payload = module.produce_response_v11(25, "lab-events")
+    # In this deterministic packing, byte 52 is the first partition entry's
+    # record_errors, after its index, error_code and three int64 fields.
+    assert payload[52] == 1
+    assert payload[53] == 0  # error_message is the nullable field after it
+
+
 def test_the_negative_capture_carries_malformed_flexible_controls() -> None:
     """The negative capture carries a truncated flexible Fetch and a
     malformed compact varint: the strict classifier must reject both even
@@ -143,9 +154,7 @@ def test_the_recorded_lab_capture_matches_its_manifest() -> None:
     import hashlib
     import json
 
-    manifest = json.loads(
-        (PROJECT / "tests" / "recorded" / "manifest.json").read_text()
-    )
+    manifest = json.loads((PROJECT / "tests" / "recorded" / "manifest.json").read_text())
     for name, entry in manifest["captures"].items():
         pcap = PROJECT / "tests" / "recorded" / name
         assert hashlib.sha256(pcap.read_bytes()).hexdigest() == entry["sha256"]

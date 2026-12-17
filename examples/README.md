@@ -511,11 +511,14 @@ range, below the ports' 976-993.
   api key and version onto the pending table. A response takes the
   pending entry its correlation id matches — one to one, so a used
   match is spent — and reports that request's api key, name and version
-  plus the response's first error code (Produce and OffsetCommit: the
-  first partition's; Fetch and OffsetFetch: the first partition's or
-  the top-level one the version carries; Metadata: the first topic's;
-  the group APIs and FindCoordinator: the top-level error; ApiVersions:
-  the response's own). The response header's tagged buffer is skipped
+  plus the response's first error code in wire order (Produce,
+  OffsetCommit and Fetch v0-6: the first partition error across the
+  topic entries; Fetch v7+: the session-level error, which precedes the
+  partitions; OffsetFetch: the first partition error, or the enclosing
+  top-level/group error only when no earlier partition error exists;
+  Metadata: the first topic's; the group APIs and FindCoordinator: the
+  top-level error; ApiVersions: the response's own). The response
+  header's tagged buffer is skipped
   before the error field — except ApiVersions, which keeps response
   header v0. An unmatched response reports only its direction, type,
   declared length and correlation id — no request context and no error
@@ -532,10 +535,12 @@ range, below the ports' 976-993.
   generates four deterministic synthetic captures: an ApiVersions /
   Produce / Fetch / Metadata exchange on non-standard port 29092 with
   the Produce request split just inside its body, a flexible-version
-  consumer-group exchange (ApiVersions v4, FindCoordinator, JoinGroup,
-  SyncGroup, OffsetFetch, Produce v11, Fetch v17, OffsetCommit v9,
-  Heartbeat, a Metadata v12 error and LeaveGroup — the api versions a
-  Kafka 3.9.1 client speaks), a Metadata error response
+  consumer-group exchange (ApiVersions v4, JoinGroup, SyncGroup,
+  OffsetFetch, Produce v11, Fetch v17, OffsetCommit v9, Heartbeat, a
+  Metadata v12 error and LeaveGroup — the api versions a Kafka 3.9.1
+  client speaks — plus FindCoordinator v3, kept there only to cover the
+  pre-array request shape although the client negotiates v6), a
+  Metadata error response
   (UNKNOWN_TOPIC_OR_PARTITION, code 3), and a negative-control capture
   carrying HTTP, SSH, TLS, Modbus and MQTT streams, a well-formed but
   unsupported request (DescribeConfigs, api_key 32) on port 9092
@@ -543,9 +548,10 @@ range, below the ports' 976-993.
   whose compact topics count is an unterminated varint — and a small
   positive Kafka control on the evaluation port.
   `examples/kafka/tests/record_pcaps.sh` reproduces the real check:
-  containers named `sa-k-*` run an `apache/kafka:3.9.1` broker, a
-  console producer and a consumer group while a pinned netshoot image
-  captures the traffic; the committed
+  containers named `sa-k-*` run an
+  `apache/kafka:3.9.1@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed`
+  broker, a console producer and a consumer group while a pinned
+  netshoot image captures the traffic; the committed
   `examples/kafka/tests/recorded/kafka-lab.pcap` (sha256 and provenance
   in `recorded/manifest.json`, re-verified by `validate_recorded.py`)
   carries every supported api the client speaks, including the Metadata
@@ -553,15 +559,20 @@ range, below the ports' 976-993.
   synthetic captures are byte-for-byte reproducible, builds the plugin
   and compares fields against `kafka`-decoded frames
   (`--decode-as tcp.port==29092,kafka`), and `check_tshark_fields.py`
-  then checks no Kafka frame is malformed and that the requests' api
-  key, version, correlation id, client id, declared length and full
+  then checks no in-scope Kafka frame is malformed and that the requests'
+  api key, version, correlation id, client id, declared length and full
   topic list and the responses' api key, correlation id, declared
-  length and first error code match tshark's. Where tshark 4.6.9's own
-  dissector decodes a flexible response incorrectly the check records
-  the tolerated frame instead of pretending a match, and the lab
-  capture's two apis outside the supported set (ListOffsets,
-  InitProducerId) carry no expected error code. tshark is required: the
-  differential comparisons are the check. Run it with:
+  length and first error code match tshark's. In the synthetic flexible
+  session, tshark 4.6.9 does not correlate the Produce v11 response
+  (frame 15), so only that frame's api key and error code are excluded;
+  every other response error code must match exactly. The recorded lab
+  capture's ListOffsets (2), InitProducerId (22) and OffsetForLeaderEpoch
+  (23) traffic is outside the supported set:
+  `check_tshark_fields.py --supported-keys` filters it out by the api key
+  tshark decoded, while every frame of the supported keys is compared,
+  supported malformed frames fail and supported response error codes —
+  including the Metadata error 3 — must match exactly. tshark is
+  required: the differential comparisons are the check. Run it with:
 
   ```
   MMT_BASE=<private prefix> bash examples/kafka/tests/check_pcaps.sh
@@ -569,10 +580,10 @@ range, below the ports' 976-993.
 
 Its limitations are the example's documented scope: only the api keys
 and versions in the table above (a frame for another api — ListOffsets,
-InitProducerId and the rest — is not classified), frames longer than
-16384 bytes are read only from their first bytes, a sequence gap
-desynchronizes its direction rather than resynchronizing, and at most
-64 unanswered requests are remembered (the oldest is evicted past
+InitProducerId, OffsetForLeaderEpoch and the rest — is not classified),
+frames longer than 16384 bytes are read only from their first bytes, a
+sequence gap desynchronizes its direction rather than resynchronizing,
+and at most 64 unanswered requests are remembered (the oldest is evicted past
 that). A session joined mid-conversation only reports a request-shaped
 first frame.
 

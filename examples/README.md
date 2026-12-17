@@ -451,7 +451,7 @@ and synthetic captures are packed from.
 
 | example | label | id | parent | what it reports |
 |---|---|---|---|---|
-| `kafka` | `kafka_example` | 952 | `tcp`, Kafka wire content on any port (hook) | the first complete frame that ends in a segment (request or response, declared length and frame count), request api key/name/version, correlation id, client id, declared topic count and first 3 topic names of Produce/Fetch/Metadata requests, and the response's first error code |
+| `kafka` | `kafka_example` | 952 | `tcp`, Kafka wire content on any port (hook) | the first complete frame that ends in a segment (request or response, declared length and frame count), request api key/name/version, correlation id, client id, declared topic count and first 3 topic names of Produce/Fetch/Metadata/OffsetCommit/OffsetFetch requests, and the response's first error code |
 
 Every attribute is a hook, without an offset: a Kafka frame may span TCP
 segments and several may share one, and a response carries no api key at
@@ -462,22 +462,41 @@ range, below the ports' 976-993.
 - **Wire format.** A frame is a big-endian int32 length prefix (not
   counting itself), then the message. A request header v0/v1 is
   api_key:int16, api_version:int16, correlation_id:int32 and a nullable
-  client id (int16 length, -1 for null). A response header v0 is the
-  correlation id alone.
+  client id (int16 length, -1 for null); a request header v2 (KIP-482
+  flexible versions) appends a tagged buffer and switches the body's
+  strings, arrays and bytes to compact unsigned-varint encodings. A
+  response header v0 is the correlation id alone; a response header v1
+  (the flexible versions) adds a tagged buffer — except ApiVersions,
+  which keeps header v0 on every version (KIP-511). The supported api
+  keys and versions (#201 extends #193's non-flexible ranges):
+
+  | api key | name | versions | flexible from |
+  |---|---|---|---|
+  | 0 | Produce | 0-11 | 9 |
+  | 1 | Fetch | 0-17 | 12 |
+  | 3 | Metadata | 0-12 | 9 |
+  | 8 | OffsetCommit | 0-9 | 8 |
+  | 9 | OffsetFetch | 0-9 | 6 |
+  | 10 | FindCoordinator | 0-6 | 3 |
+  | 11 | JoinGroup | 0-9 | 6 |
+  | 12 | Heartbeat | 0-4 | 4 |
+  | 13 | LeaveGroup | 0-5 | 4 |
+  | 14 | SyncGroup | 0-5 | 4 |
+  | 18 | ApiVersions | 0-4 | 3 |
+
 - **Classification.** The hook registers the classifier above TCP at
   weight 4, before mmt-dpi's built-in dissectors, as the other stream
   examples. A segment claims its session only on request-shaped wire
   evidence: a complete first frame whose declared length is in range
-  (10 to 100 MiB, Kafka's default socket.request.max.bytes), whose
-  api key and version are in the supported non-flexible ranges —
-  Produce 0-8, Fetch 0-11, Metadata 0-8, ApiVersions 0-2 (flexible
-  versions, which carry tagged fields, are out of scope) — whose client
-  id is plausible printable ASCII, and whose api-specific body shape
-  checks out (Produce's acks and bounded topic count, Fetch's fixed
-  header and topic count, Metadata's topic count, ApiVersions' empty
-  body). Port 9092 is not trusted: wire content alone decides, on any
-  TCP port. A lone response-shaped first frame is not enough to claim
-  a session.
+  (10 to 100 MiB, Kafka's default socket.request.max.bytes), whose api
+  key and version are in the supported ranges above, whose client id is
+  plausible printable ASCII, and whose request body parses strictly to
+  the last byte under that key and version's exact schema — legacy or
+  compact lengths, nested tagged buffers included; a truncated,
+  malformed or over-long frame, a trailing byte and an unsupported api
+  key all fail. Port 9092 is not trusted: wire content alone decides,
+  on any TCP port. A lone response-shaped first frame is not enough to
+  claim a session.
 - **Stream state.** After classification the session keeps each
   direction's next TCP sequence number, the bytes of the frame being
   received (at most 16384) and a pending-request table of at most 64
@@ -492,46 +511,70 @@ range, below the ports' 976-993.
   api key and version onto the pending table. A response takes the
   pending entry its correlation id matches — one to one, so a used
   match is spent — and reports that request's api key, name and version
-  plus the response's first error code (Produce and Fetch: the first
-  partition's; Metadata: the first topic's; ApiVersions: the
-  response's own). An unmatched response reports only its direction,
-  type, declared length and correlation id — no request context and no
-  error code, because the error code's position depends on the
-  request's api key and version.
+  plus the response's first error code (Produce and OffsetCommit: the
+  first partition's; Fetch and OffsetFetch: the first partition's or
+  the top-level one the version carries; Metadata: the first topic's;
+  the group APIs and FindCoordinator: the top-level error; ApiVersions:
+  the response's own). The response header's tagged buffer is skipped
+  before the error field — except ApiVersions, which keeps response
+  header v0. An unmatched response reports only its direction, type,
+  declared length and correlation id — no request context and no error
+  code, because the error code's position depends on the request's api
+  key and version.
 - **Topics.** `topic_count` is the request's declared array size
   (absent for a null "all topics" array); `topics` is the first 3
   names, comma-separated, at most 63 bytes, each copied only when
-  completely within the contiguous bytes. Message payloads beyond the
-  header, topic names and the error code are never exported.
+  completely within the contiguous bytes. Fetch v13+ addresses topics
+  by 16-byte uuid, not name — `topics` is absent there (the count still
+  reports the array size). Message payloads beyond the header, topic
+  names and the error code are never exported.
 - **Evaluation.** `examples/kafka/tests/make_pcaps.py` (stdlib only)
-  generates three deterministic synthetic captures: an ApiVersions /
+  generates four deterministic synthetic captures: an ApiVersions /
   Produce / Fetch / Metadata exchange on non-standard port 29092 with
-  the Produce request split just inside its body, a Metadata error
-  response (UNKNOWN_TOPIC_OR_PARTITION, code 3), and a negative-control
-  capture carrying HTTP, SSH, TLS, Modbus and MQTT streams, a
-  well-formed but unsupported request (DescribeConfigs, api_key 32) on
-  port 9092 itself, an orphan response — and a small positive Kafka
-  control on the evaluation port. `check_pcaps.sh` verifies the
-  committed captures are byte-for-byte reproducible, builds the plugin
+  the Produce request split just inside its body, a flexible-version
+  consumer-group exchange (ApiVersions v4, FindCoordinator, JoinGroup,
+  SyncGroup, OffsetFetch, Produce v11, Fetch v17, OffsetCommit v9,
+  Heartbeat, a Metadata v12 error and LeaveGroup — the api versions a
+  Kafka 3.9.1 client speaks), a Metadata error response
+  (UNKNOWN_TOPIC_OR_PARTITION, code 3), and a negative-control capture
+  carrying HTTP, SSH, TLS, Modbus and MQTT streams, a well-formed but
+  unsupported request (DescribeConfigs, api_key 32) on port 9092
+  itself, an orphan response, a truncated flexible FetchRequest and one
+  whose compact topics count is an unterminated varint — and a small
+  positive Kafka control on the evaluation port.
+  `examples/kafka/tests/record_pcaps.sh` reproduces the real check:
+  containers named `sa-k-*` run an `apache/kafka:3.9.1` broker, a
+  console producer and a consumer group while a pinned netshoot image
+  captures the traffic; the committed
+  `examples/kafka/tests/recorded/kafka-lab.pcap` (sha256 and provenance
+  in `recorded/manifest.json`, re-verified by `validate_recorded.py`)
+  carries every supported api the client speaks, including the Metadata
+  error for a missing topic. `check_pcaps.sh` verifies the committed
+  synthetic captures are byte-for-byte reproducible, builds the plugin
   and compares fields against `kafka`-decoded frames
   (`--decode-as tcp.port==29092,kafka`), and `check_tshark_fields.py`
   then checks no Kafka frame is malformed and that the requests' api
   key, version, correlation id, client id, declared length and full
   topic list and the responses' api key, correlation id, declared
-  length and first error code match tshark's. tshark is required: the
+  length and first error code match tshark's. Where tshark 4.6.9's own
+  dissector decodes a flexible response incorrectly the check records
+  the tolerated frame instead of pretending a match, and the lab
+  capture's two apis outside the supported set (ListOffsets,
+  InitProducerId) carry no expected error code. tshark is required: the
   differential comparisons are the check. Run it with:
 
   ```
   MMT_BASE=<private prefix> bash examples/kafka/tests/check_pcaps.sh
   ```
 
-Its limitations are the example's documented scope: non-flexible
-versions only (a flexible-version request is not classified), frames
-longer than 16384 bytes are read only from their first bytes, a
-sequence gap desynchronizes its direction rather than resynchronizing,
-and at most 64 unanswered requests are remembered (the oldest is
-evicted past that). A session joined mid-conversation only reports a
-request-shaped first frame.
+Its limitations are the example's documented scope: only the api keys
+and versions in the table above (a frame for another api — ListOffsets,
+InitProducerId and the rest — is not classified), frames longer than
+16384 bytes are read only from their first bytes, a sequence gap
+desynchronizes its direction rather than resynchronizing, and at most
+64 unanswered requests are remembered (the oldest is evicted past
+that). A session joined mid-conversation only reports a request-shaped
+first frame.
 
 ## WebSocket
 

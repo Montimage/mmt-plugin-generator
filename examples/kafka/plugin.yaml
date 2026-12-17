@@ -1,9 +1,13 @@
 # Kafka wire protocol (Apache Kafka protocol guide, "The Network": a request
 # or response is a big-endian length prefix, not counting itself, then the
 # message) on any TCP port, recognized by wire content: a complete request
-# frame whose api_key and api_version are in the supported ranges (Produce
-# 0-8, Fetch 0-11, Metadata 0-8, ApiVersions 0-2; flexible versions, which
-# carry tagged fields, are out of scope) with a plausible client id. Every
+# frame whose api_key and api_version are in the supported ranges —
+# non-flexible and flexible (KIP-482 compact encodings and tagged buffers):
+# Produce 0-11, Fetch 0-17, Metadata 0-12, OffsetCommit 0-9,
+# OffsetFetch 0-9, FindCoordinator 0-6, JoinGroup 0-9, Heartbeat 0-4,
+# LeaveGroup 0-5, SyncGroup 0-5, ApiVersions 0-4 — and whose per-version
+# request schema parses to the last byte (strict first-frame check), with a
+# plausible client id. Every
 # attribute is extracted by a hook (src/kafka_example_impl.c): the session
 # state reassembles each direction because a frame may span TCP segments and
 # several may share one, and a response carries no api_key, so a pending
@@ -30,7 +34,7 @@ attributes:
   - name: api_key
     type: MMT_U16_DATA        # the request's api_key; a response reports its matched request's
   - name: api_name
-    type: MMT_STRING_DATA     # Produce, Fetch, Metadata or ApiVersions; absent for other api keys
+    type: MMT_STRING_DATA     # the api key's name (Produce, Fetch, Metadata, the group/offset APIs, ApiVersions); absent for unsupported api keys
   - name: api_version
     type: MMT_U16_DATA        # the request's api_version; a response reports its matched request's
   - name: correlation_id
@@ -38,8 +42,8 @@ attributes:
   - name: client_id
     type: MMT_STRING_DATA     # the request header's client id, its first 63 bytes; absent when null
   - name: topic_count
-    type: MMT_U16_DATA        # the request's declared topic count (Produce, Fetch, Metadata); absent for a null topics array
+    type: MMT_U16_DATA        # the request's declared topic count (Produce, Fetch, Metadata, OffsetCommit, OffsetFetch; Fetch v13+ counts topic_ids); absent for a null topics array
   - name: topics
-    type: MMT_STRING_DATA     # the request's first 3 topic names, comma-separated, its first 63 bytes
+    type: MMT_STRING_DATA     # the request's first 3 topic names, comma-separated, its first 63 bytes; absent where the version carries topic ids and no names (Fetch v13+)
   - name: error_code
     type: MMT_U16_DATA        # the response's first error code as sent (65535 is -1, UNKNOWN_SERVER_ERROR); absent on requests and unmatched responses

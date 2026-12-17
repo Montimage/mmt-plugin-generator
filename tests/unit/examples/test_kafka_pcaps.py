@@ -1,8 +1,11 @@
-"""The Kafka example's synthetic captures (#193).
+"""The Kafka example's synthetic captures (#193, extended by #201).
 
 They are generated, never recorded: ``examples/kafka/tests/make_pcaps.py``
 must rewrite the committed captures byte for byte, so the capture bytes stay
 reviewable through the script and the committed files stay reproducible.
+The lab capture under ``tests/recorded/`` is the opposite: it is recorded
+once from a Kafka 3.9.1 broker and checked in, so the unit test only pins
+its manifest hash (``validate_recorded.py`` re-verifies it).
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ REPO = Path(__file__).resolve().parents[3]
 PROJECT = REPO / "examples" / "kafka"
 NAMES = (
     "kafka-produce-fetch-metadata.pcap",
+    "kafka-consumer-group.pcap",
     "kafka-error-response.pcap",
     "negative-controls.pcap",
 )
@@ -89,3 +93,59 @@ def test_the_negative_capture_keeps_kafka_only_on_the_evaluation_port() -> None:
     # a supported one: its wire bytes are present so the control is real.
     unsupported = module.request(32, 4, 7, "synthetic-client", struct.pack("!i", 0))
     assert unsupported in data
+
+
+def test_the_consumer_group_capture_carries_the_flexible_exchange() -> None:
+    """The flexible consumer-group capture (#201) carries the ApiVersions
+    v4 handshake, the group/offset requests and the Metadata v12 error,
+    exactly as the helpers pack them: compact lengths and tagged buffers."""
+    module = _module()
+    data = (PROJECT / "tests" / "pcaps" / "kafka-consumer-group.pcap").read_bytes()
+    frames = [
+        module.api_versions_request_v4(20, "synthetic-cli"),
+        module.api_versions_response_v4(20),
+        module.find_coordinator_request_v3(21, "synthetic-cli", "lab-group"),
+        module.join_group_request_v9(22, "synthetic-cli", "lab-group", "synthetic-member"),
+        module.sync_group_request_v5(23, "synthetic-cli", "lab-group", "synthetic-member"),
+        module.offset_fetch_request_v9(24, "synthetic-cli", "lab-group", "lab-events"),
+        module.produce_request_v11(25, "synthetic-producer", "lab-events", None),
+        module.fetch_request_v17(26, "synthetic-cli", 0x0102),
+        module.offset_commit_request_v9(27, "synthetic-cli", "lab-group", "lab-events"),
+        module.heartbeat_request_v4(28, "synthetic-cli", "lab-group", "synthetic-member"),
+        module.metadata_request_v12(29, "synthetic-cli", ["ghost"]),
+        module.metadata_response_v12(29, [("ghost", 3)]),
+        module.leave_group_request_v5(30, "synthetic-cli", "lab-group", "synthetic-member"),
+    ]
+    for payload in frames:
+        assert payload in data
+
+
+def test_the_negative_capture_carries_malformed_flexible_controls() -> None:
+    """The negative capture carries a truncated flexible Fetch and a
+    malformed compact varint: the strict classifier must reject both even
+    though their headers are well-formed flexible request headers."""
+    data = (PROJECT / "tests" / "pcaps" / "negative-controls.pcap").read_bytes()
+    module = _module()
+    # The FetchRequest v17 cut before its rack_id and root tagged buffer.
+    truncated = module.fetch_request_v17(7, "synthetic-client", 0x0102)[:-3]
+    assert truncated in data
+    # An unterminated varint where the compact topics count starts.
+    body = struct.pack("!iiibii", 500, 1, 1048576, 0, 0, 0)
+    body += b"\xff\xff\xff\xff\xff\x0f"
+    malformed = module.flex_request(1, 17, 8, "synthetic-client", body)
+    assert malformed in data
+
+
+def test_the_recorded_lab_capture_matches_its_manifest() -> None:
+    """The recorded Kafka 3.9.1 lab capture is pinned by its manifest's
+    SHA-256 and carries the required api keys (validate_recorded.py is the
+    check script; this test asserts the manifest hash only, no docker)."""
+    import hashlib
+    import json
+
+    manifest = json.loads(
+        (PROJECT / "tests" / "recorded" / "manifest.json").read_text()
+    )
+    for name, entry in manifest["captures"].items():
+        pcap = PROJECT / "tests" / "recorded" / name
+        assert hashlib.sha256(pcap.read_bytes()).hexdigest() == entry["sha256"]

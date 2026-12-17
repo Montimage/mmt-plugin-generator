@@ -1,0 +1,90 @@
+# Packet test of the kafka_example plugin, issue #201.
+# Values from the Apache Kafka protocol guide (FindCoordinatorRequest v6,
+# a flexible version: header v2, compact strings, a compact primitive
+# string array, tagged buffers).
+schema: 1
+id: "kafka/find-coordinator-v6-request"
+model: "kafka"
+summary: "A flexible FindCoordinatorRequest v6 for keys lab-group and lab-events"
+bytes:
+  - "00 00 00 2f 00 0a 00 06 00 00 00 07 00 0d 73 79"
+  - "6e 74 68 65 74 69 63 2d 63 6c 69 00 03 0a 6c 61"
+  - "62 2d 67 72 6f 75 70 0b 6c 61 62 2d 65 76 65 6e"
+  - "74 73 00"
+bytes_source: "packed from the Apache Kafka protocol guide: length 47, request header v2 (api_key 10, api_version 6, correlation id 7, client id synthetic-cli, empty tag buffer), compact coordinator_keys array of two (lab-group, lab-events), empty root tag buffer"
+expect:
+  protocol: "KAFKA_EXAMPLE"
+  proto_id: 952
+  next:
+    kind: "none"
+    source: "model-declared: encapsulation is false, so no next protocol"
+  attributes:
+    - name: "is_client"
+      type: "MMT_U8_DATA"
+      offset: 0
+      length: 1
+      value: 1
+      source: "a request is sent by the client (Apache Kafka protocol guide, request header)"
+    - name: "frame_type"
+      type: "MMT_STRING_DATA"
+      offset: 0
+      length: 1
+      value: "72 65 71 75 65 73 74"
+      text: "request"
+      source: "the first complete frame is a request (api_key present)"
+    - name: "frame_length"
+      type: "MMT_U32_DATA"
+      offset: 0
+      length: 4
+      value: 47
+      source: "the length prefix packed above"
+    - name: "frame_count"
+      type: "MMT_U16_DATA"
+      offset: 0
+      length: 4
+      value: 1
+      source: "one complete Kafka frame in the segment"
+    - name: "api_key"
+      type: "MMT_U16_DATA"
+      offset: 4
+      length: 2
+      value: 10
+      source: "FindCoordinator is api_key 10 (Apache Kafka protocol guide)"
+    - name: "api_name"
+      type: "MMT_STRING_DATA"
+      offset: 4
+      length: 2
+      value: "46 69 6e 64 43 6f 6f 72 64 69 6e 61 74 6f 72"
+      text: "FindCoordinator"
+      source: "the name of api_key 10 (Apache Kafka protocol guide)"
+    - name: "api_version"
+      type: "MMT_U16_DATA"
+      offset: 6
+      length: 2
+      value: 6
+      source: "the request header packed above"
+    - name: "correlation_id"
+      type: "MMT_U32_DATA"
+      offset: 8
+      length: 4
+      value: 7
+      source: "the request header packed above"
+    - name: "client_id"
+      type: "MMT_STRING_DATA"
+      offset: 14
+      length: 13
+      value: "73 79 6e 74 68 65 74 69 63 2d 63 6c 69"
+      text: "synthetic-cli"
+      source: "the request header's client id, packed above"
+    - name: "topic_count"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "a FindCoordinatorRequest carries coordinator keys, not a topics array"
+    - name: "topics"
+      type: "MMT_STRING_DATA"
+      status: "absent"
+      source: "a FindCoordinatorRequest carries coordinator keys, not a topics array"
+    - name: "error_code"
+      type: "MMT_U16_DATA"
+      status: "absent"
+      source: "a request has no error code"

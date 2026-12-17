@@ -157,6 +157,69 @@ def string(text: str) -> bytes:
     return struct.pack("!h", len(text)) + text.encode()
 
 
+# Flexible (KIP-482) encodings: compact strings/arrays/bytes carry an
+# unsigned varint length-plus-one (0 means null, where null is allowed),
+# and every struct ends with a tagged buffer — empty in these messages.
+TAG = b"\x00"
+
+
+def uvarint(n: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def cstring(text: str) -> bytes:
+    return uvarint(len(text) + 1) + text.encode()
+
+
+def cstring_or_null(text: str | None) -> bytes:
+    return b"\x00" if text is None else cstring(text)
+
+
+def cbytes(data: bytes | None) -> bytes:
+    return b"\x00" if data is None else uvarint(len(data) + 1) + data
+
+
+def carray(items: list[bytes]) -> bytes:
+    return uvarint(len(items) + 1) + b"".join(items)
+
+
+def carray_or_null(items: list[bytes] | None) -> bytes:
+    return b"\x00" if items is None else carray(items)
+
+
+def carray_i32(values: list[int]) -> bytes:
+    return uvarint(len(values) + 1) + struct.pack(f"!{len(values)}i", *values)
+
+
+def uuid16(n: int) -> bytes:
+    return n.to_bytes(16, "big")
+
+
+# A request header v2: the client id stays a legacy nullable string, then
+# the header's own tagged buffer.
+def flex_request(
+    api_key: int, version: int, correlation: int, client_id: str, body: bytes
+) -> bytes:
+    header = request_header(api_key, version, correlation, client_id) + TAG
+    return frame(header + body + TAG)
+
+
+# A flexible response header v1: the correlation id, then the tagged
+# buffer. ApiVersions responses keep header v0 (KIP-511) and use
+# response() instead.
+def flex_response(correlation: int, body: bytes) -> bytes:
+    # The body carries its own fields and ends with the root tagged buffer.
+    return frame(struct.pack("!i", correlation) + TAG + body + TAG)
+
+
 # ApiVersions (api_key 18), versions 0-2 have an empty request body.
 def api_versions_request(correlation: int, client_id: str) -> bytes:
     return request(18, 0, correlation, client_id, b"")
@@ -196,7 +259,12 @@ def produce_response(version: int, correlation: int, topics: list[str], error: i
 # A synthetic record batch: its 61-byte header (Apache Kafka record batch
 # format) with the magic byte 2 and no records.
 def record_batch() -> bytes:
+    """A synthetic v2 record batch: a 61-byte header (base offset,
+    batch_length, leader epoch, magic 2, crc, attributes, offset delta,
+    timestamps, producer id/epoch, base sequence) whose records count is
+    0 — tshark checks batch_length against the bytes that follow."""
     batch = bytearray(61)
+    batch[8:12] = (len(batch) - 12).to_bytes(4, "big")  # batch_length
     batch[16] = 2  # magic at offset 16
     return bytes(batch)
 
@@ -274,6 +342,197 @@ def metadata_response(version: int, correlation: int, results: list[tuple[str, i
     return response(correlation, body)
 
 
+# --- flexible-version messages (KIP-482), Kafka 3.9.1's own versions ---
+#
+# The versions below are what a Kafka 3.9.1 client negotiates: ApiVersions
+# v4, Metadata v12, Produce v11, FindCoordinator v3, JoinGroup v9,
+# SyncGroup v5, OffsetFetch v9, Fetch v17, OffsetCommit v9, Heartbeat v4,
+# LeaveGroup v5.
+
+
+def api_versions_request_v4(correlation: int, client_id: str) -> bytes:
+    body = cstring("synthetic-cli") + cstring("1.0.0")
+    return flex_request(18, 4, correlation, client_id, body)
+
+
+def api_versions_response_v4(correlation: int) -> bytes:
+    # Header v0 even for v4 (KIP-511). Body: error_code, [api_keys],
+    # throttle_time_ms, then the tagged buffer.
+    keys = [(k, lo, hi) for k, lo, hi in (
+        (0, 0, 11), (1, 0, 17), (3, 0, 12), (8, 0, 9), (9, 0, 9),
+        (10, 0, 6), (11, 0, 9), (12, 0, 4), (13, 0, 5), (14, 0, 5),
+        (18, 0, 4),
+    )]
+    entries = carray([struct.pack("!hhh", k, lo, hi) + TAG for k, lo, hi in keys])
+    return response(correlation, struct.pack("!h", 0) + entries + struct.pack("!i", 0) + TAG)
+
+
+def record_batch_v2() -> bytes:
+    """Alias kept for readability: record_batch() now sets batch_length."""
+    return record_batch()
+
+
+def produce_request_v11(
+    correlation: int, client_id: str, topic: str, records: bytes | None
+) -> bytes:
+    partition = struct.pack("!i", 0) + cbytes(records) + TAG
+    body = cstring_or_null(None) + struct.pack("!hi", 1, 5000)
+    body += carray([cstring(topic) + carray([partition]) + TAG])
+    return flex_request(0, 11, correlation, client_id, body)
+
+
+def produce_response_v11(correlation: int, topic: str, error: int = 0) -> bytes:
+    # [responses]: name, [{index, error_code, base_offset, log_append_time,
+    # log_start_offset, record_errors(null), error_message(null), tags}],
+    # tags; throttle_time_ms; (NodeEndpoints is tagged).
+    partition = struct.pack("!ihqqq", 0, error, 100, -1, 0) + b"\x00" + cstring_or_null(None) + TAG
+    body = carray([cstring(topic) + carray([partition]) + TAG]) + struct.pack("!i", 0)
+    return flex_response(correlation, body)
+
+
+def metadata_request_v12(correlation: int, client_id: str, topics: list[str]) -> bytes:
+    entries = [uuid16(0) + cstring_or_null(t) + TAG for t in topics]
+    # auto-creation, include_topic_authorized_operations
+    body = carray(entries) + b"\x01" + b"\x00"
+    return flex_request(3, 12, correlation, client_id, body)
+
+
+def metadata_response_v12(correlation: int, results: list[tuple[str, int]]) -> bytes:
+    broker = struct.pack("!i", 1) + cstring("broker1.lab") + struct.pack("!i", SERVER_PORT)
+    broker += cstring_or_null(None) + TAG  # rack
+    body = struct.pack("!i", 0) + carray([broker])  # throttle, [brokers]
+    body += cstring_or_null("synthetic-cluster") + struct.pack("!i", 1)  # cluster_id,
+    # controller_id
+    entries = []
+    for name, error in results:
+        entry = struct.pack("!h", error) + cstring(name) + uuid16(0) + b"\x00"  # is_internal
+        if error == 0:
+            partition = struct.pack("!hiii", 0, 0, 1, 0)  # error, index, leader, leader_epoch
+            partition += carray_i32([1]) + carray_i32([1]) + carray_i32([]) + TAG
+            entry += carray([partition])
+        else:
+            entry += carray([])  # an errored topic reports no partitions
+        entry += struct.pack("!i", -2147483648)  # topic_authorized_operations
+        entries.append(entry + TAG)
+    return flex_response(correlation, body + carray(entries))
+
+
+def fetch_request_v17(correlation: int, client_id: str, topic_id: int) -> bytes:
+    # v17: ReplicaState is tagged, never inline; topics carry topic_id.
+    partition = struct.pack("!iiqiq", 0, -1, 0, -1, -1) + struct.pack("!i", 1048576) + TAG
+    topic = uuid16(topic_id) + carray([partition]) + TAG
+    body = struct.pack("!iiibii", 500, 1, 1048576, 0, 0, 0)
+    body += carray([topic]) + carray([]) + cstring("")  # [topics], [forgotten], rack_id
+    return flex_request(1, 17, correlation, client_id, body)
+
+
+def fetch_response_v17(correlation: int, topic_id: int, error: int = 0) -> bytes:
+    # throttle, session error_code, session_id, [responses]: topic_id,
+    # [partitions]: index, error, high_watermark, last_stable, log_start,
+    # aborted(null), preferred_read_replica, records(null), tags; tags.
+    partition = struct.pack("!ihqqq", 0, error, 100, 100, 0)
+    partition += b"\x00" + struct.pack("!i", -1) + b"\x00" + TAG
+    topics = uuid16(topic_id) + carray([partition]) + TAG
+    body = struct.pack("!ihi", 0, error, 0) + carray([topics])
+    return flex_response(correlation, body)
+
+
+def find_coordinator_request_v3(correlation: int, client_id: str, group: str) -> bytes:
+    # v0-3: key, key_type (v1+); the coordinator_keys array is v4+.
+    return flex_request(10, 3, correlation, client_id, cstring(group) + b"\x00")
+
+
+def find_coordinator_response_v3(correlation: int, error: int = 0) -> bytes:
+    # throttle (v1+), error_code, error_message (nullable, v1-3), node_id,
+    # host, port; the coordinators array is v4+.
+    body = struct.pack("!ih", 0, error) + cstring_or_null(None)
+    body += struct.pack("!i", 1) + cstring("broker1.lab") + struct.pack("!i", SERVER_PORT)
+    return flex_response(correlation, body)
+
+
+def join_group_request_v9(correlation: int, client_id: str, group: str, member: str) -> bytes:
+    protocol = cstring("range") + cbytes(b"\x00\x01") + TAG
+    body = cstring(group) + struct.pack("!ii", 30000, 30000) + cstring(member)
+    body += cstring_or_null(None) + cstring("consumer") + carray([protocol])
+    body += cstring_or_null(None)  # reason
+    return flex_request(11, 9, correlation, client_id, body)
+
+
+def join_group_response_v9(correlation: int, member: str, error: int = 0) -> bytes:
+    # throttle, error, generation_id, protocol_type (nullable, v7+),
+    # protocol_name (nullable, v7+), leader, skip_assignment (v9),
+    # member_id, [members], tags.
+    m = cstring(member) + cstring_or_null(None) + cbytes(b"\x00\x01") + TAG
+    body = struct.pack("!ihi", 0, error, 1) + cstring_or_null("consumer")
+    body += cstring_or_null("range") + cstring(member) + b"\x01" + cstring(member) + carray([m])
+    return flex_response(correlation, body)
+
+
+def sync_group_request_v5(correlation: int, client_id: str, group: str, member: str) -> bytes:
+    assignment = cstring(member) + cbytes(b"\x00") + TAG
+    body = cstring(group) + struct.pack("!i", 1) + cstring(member) + cstring_or_null(None)
+    body += cstring_or_null("consumer") + cstring_or_null("range") + carray([assignment])
+    return flex_request(14, 5, correlation, client_id, body)
+
+
+def sync_group_response_v5(correlation: int, error: int = 0) -> bytes:
+    body = struct.pack("!ih", 0, error)
+    body += cstring_or_null("consumer") + cstring_or_null("range") + cbytes(b"\x00")
+    return flex_response(correlation, body)
+
+
+def offset_fetch_request_v9(correlation: int, client_id: str, group: str, topic: str) -> bytes:
+    t = cstring(topic) + carray_i32([0]) + TAG
+    g = cstring(group) + cstring_or_null(None) + struct.pack("!i", -1)
+    g += carray_or_null([t]) + TAG
+    body = carray([g]) + b"\x00"  # require_stable
+    return flex_request(9, 9, correlation, client_id, body)
+
+
+def offset_fetch_response_v9(
+    correlation: int, group: str, topic: str, error: int = 0
+) -> bytes:
+    partition = (
+        struct.pack("!iqi", 0, 42, 0) + cstring_or_null(None) + struct.pack("!h", error) + TAG
+    )
+    t = cstring(topic) + carray([partition]) + TAG
+    g = cstring(group) + carray([t]) + struct.pack("!h", error) + TAG
+    return flex_response(correlation, struct.pack("!i", 0) + carray([g]))
+
+
+def offset_commit_request_v9(correlation: int, client_id: str, group: str, topic: str) -> bytes:
+    partition = struct.pack("!iqi", 0, 42, 0) + cstring_or_null(None) + TAG
+    body = cstring(group) + struct.pack("!i", 1) + cstring("synthetic-member")
+    body += cstring_or_null(None) + carray([cstring(topic) + carray([partition]) + TAG])
+    return flex_request(8, 9, correlation, client_id, body)
+
+
+def offset_commit_response_v9(correlation: int, topic: str, error: int = 0) -> bytes:
+    partition = struct.pack("!ih", 0, error) + TAG
+    body = struct.pack("!i", 0) + carray([cstring(topic) + carray([partition]) + TAG])
+    return flex_response(correlation, body)
+
+
+def heartbeat_request_v4(correlation: int, client_id: str, group: str, member: str) -> bytes:
+    body = cstring(group) + struct.pack("!i", 1) + cstring(member) + cstring_or_null(None)
+    return flex_request(12, 4, correlation, client_id, body)
+
+
+def heartbeat_response_v4(correlation: int, error: int = 0) -> bytes:
+    return flex_response(correlation, struct.pack("!ih", 0, error))
+
+
+def leave_group_request_v5(correlation: int, client_id: str, group: str, member: str) -> bytes:
+    m = cstring(member) + cstring_or_null(None) + cstring_or_null(None) + TAG
+    body = cstring(group) + carray([m])
+    return flex_request(13, 5, correlation, client_id, body)
+
+
+def leave_group_response_v5(correlation: int, member: str, error: int = 0) -> bytes:
+    m = cstring(member) + cstring_or_null(None) + struct.pack("!h", error) + TAG
+    return flex_response(correlation, struct.pack("!ih", 0, error) + carray([m]))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("out", nargs="?", type=Path, default=Path(__file__).parent / "pcaps")
@@ -281,6 +540,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     outputs = {
         "kafka-produce-fetch-metadata.pcap": kafka_capture,
+        "kafka-consumer-group.pcap": consumer_group_capture,
         "kafka-error-response.pcap": error_capture,
         "negative-controls.pcap": negative_capture,
     }
@@ -311,6 +571,41 @@ def kafka_capture(path: Path) -> None:
     # Metadata v4: three topics.
     c.client(metadata_request(4, 4, "synthetic-admin", ["metrics", "events", "logs"]))
     c.server(metadata_response(4, 4, [("metrics", 0), ("events", 0), ("logs", 0)]))
+    pcap.write(path)
+
+
+def consumer_group_capture(path: Path) -> None:
+    """A flexible-version session on port 29092 at a Kafka 3.9.1 client's
+    versions: ApiVersions v4, FindCoordinator v3, JoinGroup v9, SyncGroup
+    v5, OffsetFetch v9, Produce v11, Fetch v17 (topic_id, no names),
+    OffsetCommit v9, Heartbeat v4, a Metadata v12 error and LeaveGroup v5."""
+    pcap = Pcap()
+    c = Connection(pcap, 49154)
+    c.open()
+    group, member, topic = "lab-group", "synthetic-member", "lab-events"
+    c.client(api_versions_request_v4(20, "synthetic-cli"))
+    c.server(api_versions_response_v4(20))
+    c.client(find_coordinator_request_v3(21, "synthetic-cli", group))
+    c.server(find_coordinator_response_v3(21))
+    c.client(join_group_request_v9(22, "synthetic-cli", group, member))
+    c.server(join_group_response_v9(22, member))
+    c.client(sync_group_request_v5(23, "synthetic-cli", group, member))
+    c.server(sync_group_response_v5(23))
+    c.client(offset_fetch_request_v9(24, "synthetic-cli", group, topic))
+    c.server(offset_fetch_response_v9(24, group, topic))
+    c.client(produce_request_v11(25, "synthetic-producer", topic, None))
+    c.server(produce_response_v11(25, topic))
+    c.client(fetch_request_v17(26, "synthetic-cli", 0x0102))
+    c.server(fetch_response_v17(26, 0x0102))
+    c.client(offset_commit_request_v9(27, "synthetic-cli", group, topic))
+    c.server(offset_commit_response_v9(27, topic))
+    c.client(heartbeat_request_v4(28, "synthetic-cli", group, member))
+    c.server(heartbeat_response_v4(28))
+    # A missing topic: Metadata v12 answers UNKNOWN_TOPIC_OR_PARTITION (3).
+    c.client(metadata_request_v12(29, "synthetic-cli", ["ghost"]))
+    c.server(metadata_response_v12(29, [("ghost", 3)]))
+    c.client(leave_group_request_v5(30, "synthetic-cli", group, member))
+    c.server(leave_group_response_v5(30, member))
     pcap.write(path)
 
 
@@ -375,6 +670,22 @@ def negative_capture(path: Path) -> None:
     orphan = Connection(pcap, 49206, 9092)
     orphan.open()
     orphan.client(response(42, struct.pack("!i", 8) + b"\0" * 8))
+
+    # Not Kafka: a flexible-version request truncated inside its compact
+    # body (a FetchRequest v17 cut before its rack_id and the root tagged
+    # buffer), and one with a malformed compact count (an unterminated
+    # varint where the topics array starts). Strict parsing rejects both.
+    truncated = Connection(pcap, 49208, 9092)
+    truncated.open()
+    good = fetch_request_v17(7, "synthetic-client", 0x0102)
+    truncated.client(good[:-3])
+
+    malformed = Connection(pcap, 49209, 9092)
+    malformed.open()
+    body = struct.pack("!iiibii", 500, 1, 1048576, 0, 0, 0)
+    body += b"\xff\xff\xff\xff\xff\x0f"  # an unterminated varint as the topics count
+    bad = flex_request(1, 17, 8, "synthetic-client", body)
+    malformed.client(bad)
 
     # A small positive Kafka control on the evaluation port: a Metadata
     # exchange. Every negative-control frame is outside its scope, so a false
